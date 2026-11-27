@@ -13,5 +13,6 @@ dir=$(cd "$(dirname "$0")" && pwd -P)
 "$dir/trust_test.sh" </dev/null | grep -v '^trusted '
 "$dir/nvim_test.sh" </dev/null | grep -v '^trusted '
 "$dir/hostctl_test.sh" </dev/null
+"$dir/plugin_sync_test.sh" </dev/null
 "$dir/ssh_test.sh" </dev/null
 "$dir/argv_test.sh" </dev/null

@@ -254,40 +254,22 @@ if [ "$("$HOME/.local/bin/stylua" --version 2>/dev/null)" != "stylua $STYLUA_VER
 fi
 
 # Neovim
-# vim/lazy-lock.json pins every plugin, lazy.nvim included. restore
-# checks out the locked commits and never updates. To update plugins on
-# purpose: nvim --headless "+Lazy! update" +qa, then commit the lockfile.
-# nvim reads the lockfile beside the target of the init.lua link, so
-# the lockfile is in LINK_DIR.
-LAZY_DIR="$HOME/.local/share/nvim/lazy/lazy.nvim"
+# vim/lazy-lock.json pins every plugin, lazy.nvim included.
+# vim/sync-plugins.sh clones and verifies each plugin at its locked
+# commit before Neovim starts, so Neovim never loads unverified plugin
+# code. To update plugins on purpose: nvim --headless "+Lazy! update"
+# +qa, then commit the lockfile. nvim reads the lockfile beside the
+# target of the init.lua link, so the lockfile is in LINK_DIR.
+LAZY_ROOT="$HOME/.local/share/nvim/lazy"
+LAZY_INIT="$LINK_DIR/vim/init.lua"
 LAZY_LOCK="$LINK_DIR/vim/lazy-lock.json"
-if [ ! -d "$LAZY_DIR" ]; then
-  git clone --filter=blob:none https://github.com/folke/lazy.nvim.git "$LAZY_DIR"
-fi
-if [ -f "$LAZY_LOCK" ]; then
-  LAZY_COMMIT=$(sed -n 's/.*"lazy.nvim": { "branch": "[^"]*", "commit": "\([0-9a-f]*\)".*/\1/p' "$LAZY_LOCK")
-  [ -n "$LAZY_COMMIT" ] || {
-    echo "no lazy.nvim commit in $LAZY_LOCK" >&2
-    exit 1
-  }
-  git -C "$LAZY_DIR" checkout --quiet "$LAZY_COMMIT"
-  # Any install rewrites the lockfile from the commits on disk, and
-  # starting nvim installs missing plugins. Install first, put the
-  # committed lockfile back, then restore from it.
-  LAZY_SAVED=$(mktemp)
-  cp "$LAZY_LOCK" "$LAZY_SAVED"
-  nvim --headless "+Lazy! install" +qa
-  cp "$LAZY_SAVED" "$LAZY_LOCK"
-  rm -f "$LAZY_SAVED"
-  nvim --headless "+Lazy! restore" +qa
-  git -C "$LINK_DIR" diff --quiet -- vim/lazy-lock.json ||
-    echo "warning: restore did not reach vim/lazy-lock.json" >&2
-else
-  # First run: install missing plugins and record the commits installed
-  # now. Commit vim/lazy-lock.json afterward.
-  nvim --headless "+Lazy! install" +qa
-  echo "wrote $LAZY_LOCK: commit it to pin the plugins" >&2
-fi
+"$DIR/vim/sync-plugins.sh" "$LAZY_INIT" "$LAZY_LOCK" "$LAZY_ROOT"
+nvim --headless "+Lazy! restore" +qa
+"$DIR/vim/sync-plugins.sh" --verify "$LAZY_INIT" "$LAZY_LOCK" "$LAZY_ROOT"
+git -C "$LINK_DIR" diff --quiet -- vim/lazy-lock.json || {
+  echo "error: restore changed vim/lazy-lock.json" >&2
+  exit 1
+}
 
 # Postgres
 export PATH="$BREW/opt/postgresql@$PG_VERSION/bin:$PATH"

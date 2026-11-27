@@ -17,6 +17,7 @@ stylua: git ls-files -z '*.lua' | xargs -0 stylua --check
 bashrc: test/bashrc_test.sh </dev/null
 git: test/git_test.sh </dev/null
 hostctl: test/hostctl_test.sh </dev/null
+plugin_sync: test/plugin_sync_test.sh </dev/null
 ssh: test/ssh_test.sh </dev/null
 trust: test/trust_test.sh </dev/null
 
