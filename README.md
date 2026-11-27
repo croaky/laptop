@@ -134,11 +134,12 @@ git trust
 ```
 
 Trust a repo only when you trust each person who can push to it.
-`git trust` adds the repo root to `laptop.trusted` in
-`~/.gitconfig.local`. To remove it:
+`git trust` stores a random token in `.git/laptop-trust` and adds
+`<token> <root>` to `laptop.trusted` in `~/.gitconfig.local`.
+To remove trust, run this in the repo:
 
 ```
-git config --file ~/.gitconfig.local --unset laptop.trusted "$PWD"
+git trust --unset
 ```
 
 ## Keyboard

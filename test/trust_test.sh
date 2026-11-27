@@ -102,6 +102,54 @@ if "$trust" --check "$forged"; then
   fail "--check accepts a forged .git file"
 fi
 
+# Boundary: a worktree removed by hand leaves its gitdir pointer in the
+# trusted repo. A new repo placed at that path is not trusted, whether
+# it is a standalone clone or a worktree of another repo.
+stale_wt="$tmp/stale-wt"
+git -C "$main" worktree add -q "$stale_wt" -b stale-wt
+rm -rf "$stale_wt"
+mkdir -p "$stale_wt"
+git -C "$stale_wt" init -q
+if "$trust" --check "$stale_wt"; then
+  fail "--check accepts a standalone repo at a stale worktree path"
+fi
+rm -rf "$stale_wt"
+git -C "$other" commit -q --allow-empty -m init
+git -C "$other" worktree add -q "$stale_wt" -b other-wt
+if "$trust" --check "$stale_wt"; then
+  fail "--check accepts another repo's worktree at a stale worktree path"
+fi
+
+# Boundary: after a trusted clone is deleted and another repo is placed
+# at the same path, --check fails until the user runs git trust again.
+reused="$tmp/reused"
+mkdir -p "$reused"
+git -C "$reused" init -q
+(cd "$reused" && "$trust") || fail "git trust failed in reused clone"
+"$trust" --check "$reused" || fail "--check rejects trusted reused clone"
+rm -rf "$reused"
+mkdir -p "$reused"
+git -C "$reused" init -q
+if "$trust" --check "$reused"; then
+  fail "--check accepts a new repo at a stale trusted path"
+fi
+(cd "$reused" && "$trust") || fail "git trust failed to re-trust reused path"
+"$trust" --check "$reused" || fail "--check rejects re-trusted clone"
+(cd "$reused" && "$trust" --unset >/dev/null) || fail "git trust --unset failed"
+if "$trust" --check "$reused"; then
+  fail "--check accepts a repo after git trust --unset"
+fi
+
+# Boundary: a legacy path-only entry in ~/.gitconfig.local with no token
+# is rejected.
+legacy="$tmp/legacy"
+mkdir -p "$legacy"
+git -C "$legacy" init -q
+git -C / config --file "$HOME/.gitconfig.local" --add laptop.trusted "$legacy"
+if "$trust" --check "$legacy"; then
+  fail "--check accepts a legacy path-only laptop.trusted entry"
+fi
+
 # Behavior: --check accepts a worktree that git records with a
 # relative path, from any directory.
 rel="$tmp/rel"

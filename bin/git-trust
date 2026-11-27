@@ -2,19 +2,23 @@
 #
 # git trust              trust the repo of the current directory
 # git trust --check DIR  exit 0 if DIR is in a trusted repo
+# git trust --unset      remove trust for the repo of the current directory
 #
 # A trusted repo may choose code that runs on this machine: the go tool
 # versions that its go.mod or tools.mod pins, and its own dprint
 # config. vim/init.lua and bin/goimportslocal ask this script before
 # they use either. A new clone is not trusted.
 #
-# The trusted repo roots are the values of laptop.trusted in
-# ~/.gitconfig.local. No repo can write that file. Trust covers each
-# worktree that the repo lists, so `git trust` trusts every person who
-# can push a change to the repo.
+# Each trusted repo root is a `<token> <root>` value of laptop.trusted
+# in ~/.gitconfig.local, paired with the same random token in
+# <root>/.git/laptop-trust. No repo can write ~/.gitconfig.local, and a
+# clone or archive cannot guess the token. Trust covers each worktree
+# that links both ways with the trusted root, so `git trust` trusts
+# every person who can push a change to the repo.
 #
 # --check runs no git command in DIR, because DIR can be hostile. It
-# reads only the trust store and the trusted repo's own worktree list.
+# reads only the trust store, <root>/.git/laptop-trust, the trusted
+# repo's worktree list, and the worktree's .git file.
 
 set -euo pipefail
 
@@ -64,12 +68,64 @@ toplevel() {
   return 1
 }
 
-# roots: the trusted repo roots. git runs in /, so no repo config is
+# roots: the trusted repo entries. git runs in /, so no repo config is
 # read.
 roots() {
   if [ -f "$store" ]; then
     git -C / config --file "$store" --get-all laptop.trusted || true
   fi
+}
+
+valid_token() {
+  [ "${#1}" -eq 32 ] || return 1
+  case $1 in
+    *[!0-9a-f]*) return 1 ;;
+  esac
+}
+
+new_token() {
+  local token
+  token=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \t\n')
+  valid_token "$token" || return 1
+  printf '%s\n' "$token"
+}
+
+# root_token_matches ROOT TOKEN: succeed when ROOT/.git is a real
+# directory and ROOT/.git/laptop-trust is a regular file with TOKEN.
+root_token_matches() {
+  local root=$1 want=$2 got=""
+  [ -d "$root/.git" ] && [ ! -L "$root/.git" ] || return 1
+  [ -f "$root/.git/laptop-trust" ] && [ ! -L "$root/.git/laptop-trust" ] || return 1
+  exact got "$root/.git/laptop-trust" || return 1
+  [ "$got" = "$want" ]
+}
+
+# worktree_points_back WORKTREE ADMIN: succeed when WORKTREE/.git is a
+# regular file whose gitdir line resolves to the physical path ADMIN.
+worktree_points_back() {
+  local worktree=$1 admin=$2 back="" back_dir
+  [ -f "$worktree/.git" ] && [ ! -L "$worktree/.git" ] || return 1
+  exact back "$worktree/.git" || return 1
+  case $back in
+    "gitdir: "*) back=${back#"gitdir: "} ;;
+    *) return 1 ;;
+  esac
+  case $back in
+    /*) ;;
+    *) back=$worktree/$back ;;
+  esac
+  back_dir=$(resolve "$back") || return 1
+  [ "$back_dir" = "$admin" ]
+}
+
+unset_root() {
+  local target=$1 entry
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    if [ "$entry" = "$target" ] || [ "${entry#* }" = "$target" ]; then
+      git -C / config --file "$store" --fixed-value --unset-all laptop.trusted "$entry" || true
+    fi
+  done < <(roots)
 }
 
 case "${1:-}" in
@@ -79,8 +135,13 @@ case "${1:-}" in
       exit 2
     }
     top=$(toplevel "$2") || exit 1
-    while IFS= read -r root; do
-      [ -n "$root" ] || continue
+    while IFS= read -r entry; do
+      [ -n "$entry" ] || continue
+      token=${entry%% *}
+      root=${entry#* }
+      [ "$token" != "$entry" ] || continue
+      valid_token "$token" || continue
+      root_token_matches "$root" "$token" || continue
       if [ "$top" = "$root" ]; then
         exit 0
       fi
@@ -88,7 +149,8 @@ case "${1:-}" in
       # --relative-paths, the path is relative to the directory that
       # holds the gitdir file, not to the current directory.
       for gitdir in "$root"/.git/worktrees/*/gitdir; do
-        [ -f "$gitdir" ] || continue
+        [ -f "$gitdir" ] && [ ! -L "$gitdir" ] || continue
+        path=""
         exact path "$gitdir" || continue
         case $path in
           /*) ;;
@@ -96,7 +158,10 @@ case "${1:-}" in
         esac
         worktree=$(resolve "${path%/*}") || continue
         if [ "$top" = "$worktree" ]; then
-          exit 0
+          admin=$(resolve "${gitdir%/*}") || continue
+          if worktree_points_back "$top" "$admin"; then
+            exit 0
+          fi
         fi
       done
     done < <(roots)
@@ -111,13 +176,41 @@ case "${1:-}" in
       exit 1
     fi
     root=$(resolve "$(dirname "$common")")
-    if ! roots | grep -qxF "$root"; then
-      git -C / config --file "$store" --add laptop.trusted "$root"
+    if [ ! -d "$root/.git" ] || [ -L "$root/.git" ]; then
+      echo "git trust: $root/.git is not a directory" >&2
+      exit 1
     fi
+    existing=""
+    if [ -f "$root/.git/laptop-trust" ] && [ ! -L "$root/.git/laptop-trust" ] &&
+      exact existing "$root/.git/laptop-trust" && valid_token "$existing" &&
+      roots | grep -qxF "$existing $root"; then
+      echo "trusted $root"
+      exit 0
+    fi
+    token=$(new_token)
+    rm -f "$root/.git/laptop-trust"
+    printf '%s\n' "$token" >"$root/.git/laptop-trust"
+    unset_root "$root"
+    git -C / config --file "$store" --add laptop.trusted "$token $root"
     echo "trusted $root"
     ;;
+  --unset)
+    [ $# -eq 1 ] || {
+      echo "usage: git trust --unset" >&2
+      exit 2
+    }
+    common=$(git rev-parse --path-format=absolute --git-common-dir)
+    if [ "$(basename "$common")" != .git ]; then
+      echo "git trust: $common is not the .git directory of a clone" >&2
+      exit 1
+    fi
+    root=$(resolve "$(dirname "$common")")
+    unset_root "$root"
+    rm -f "$root/.git/laptop-trust"
+    echo "untrusted $root"
+    ;;
   *)
-    echo "usage: git trust [--check DIR]" >&2
+    echo "usage: git trust [--check DIR | --unset]" >&2
     exit 2
     ;;
 esac
