@@ -61,6 +61,13 @@ for n, l in ipairs(vim.fn.readfile(root .. "/vim/init.lua")) do
 	end
 end
 
+-- Boundary: lazy.nvim must not auto-install missing plugins on startup.
+-- vim/sync-plugins.sh clones and verifies each plugin at its locked
+-- commit before Neovim runs.
+if require("lazy.core.config").options.install.missing ~= false then
+	fail("lazy.nvim install.missing must be false")
+end
+
 local conform = require("conform")
 
 -- Behavior: the dprint formatter runs ~/.local/bin/dprint by path,

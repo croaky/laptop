@@ -53,7 +53,10 @@ cat >"$init1" <<'LUA'
 require("lazy").setup({
 	{ "example/good-plugin" },
 	{ "junegunn/fzf", dir = "/opt/homebrew/opt/fzf" },
-}, { lockfile = lockfile })
+}, {
+	lockfile = lockfile,
+	install = { missing = false },
+})
 LUA
 cat >"$lock1" <<EOF
 {
@@ -71,7 +74,8 @@ LAZY_GIT_BASE="file://$tmp/remotes" "$sync_script" "$init1" "$lock1" "$lazy1" ||
 
 # Boundary: when a remote repo does not hold the locked commit, sync
 # fails closed, names the plugin on stderr, runs no branch-tip code, and
-# leaves no plugin directory on disk.
+# moves no staged plugin (including lazy.nvim and earlier plugins) into
+# LAZY_ROOT.
 marker="$tmp/evil-marker"
 make_remote example evil-plugin plugin/evil.lua "io.open('$marker', 'w'):close()" >/dev/null
 missing_sha="1111111111111111111111111111111111111111"
@@ -81,12 +85,17 @@ lock2="$tmp/lock2.json"
 lazy2="$tmp/lazy2"
 cat >"$init2" <<'LUA'
 require("lazy").setup({
+	{ "example/good-plugin" },
 	{ "example/evil-plugin" },
-}, { lockfile = lockfile })
+}, {
+	lockfile = lockfile,
+	install = { missing = false },
+})
 LUA
 cat >"$lock2" <<EOF
 {
   "evil-plugin": { "branch": "main", "commit": "$missing_sha" },
+  "good-plugin": { "branch": "main", "commit": "$good_sha" },
   "lazy.nvim": { "branch": "main", "commit": "$lazy_sha" }
 }
 EOF
@@ -99,6 +108,10 @@ grep -q "evil-plugin" "$err2" ||
   fail "error output did not name evil-plugin: $(cat "$err2")"
 [ ! -e "$lazy2/evil-plugin" ] ||
   fail "failed sync left $lazy2/evil-plugin on disk"
+[ ! -e "$lazy2/good-plugin" ] ||
+  fail "failed sync moved earlier plugin $lazy2/good-plugin into lazy root"
+[ ! -e "$lazy2/lazy.nvim" ] ||
+  fail "failed sync moved $lazy2/lazy.nvim into lazy root"
 [ ! -e "$marker" ] ||
   fail "branch-tip code in evil-plugin ran during sync"
 

@@ -7,11 +7,11 @@
 #   vim/sync-plugins.sh [--check-lockfile | --verify] INIT_LUA LOCKFILE [LAZY_ROOT]
 #
 # Every plugin spec in INIT_LUA (except local dir = ... specs) plus
-# lazy.nvim must have a 40-character commit in LOCKFILE. Missing plugins
-# are cloned into a temporary staging directory with --no-checkout,
-# checked out to the locked commit, verified, and only then moved into
-# LAZY_ROOT. Any failure stops the run and leaves no unverified plugin
-# directory on disk.
+# lazy.nvim must have a 40-character commit in LOCKFILE. The script
+# clones missing plugins into a temporary staging directory with
+# --no-checkout, checks out each locked commit, and verifies every
+# plugin before moving staged directories into LAZY_ROOT. Any failure
+# stops the run and moves no staged plugin into LAZY_ROOT.
 set -euo pipefail
 
 mode=sync
@@ -70,7 +70,7 @@ resolve_plugins() {
       in_setup = 1
       next
     }
-    in_setup && /^\}, \{ lockfile = lockfile \}\)/ {
+    in_setup && /^\}, \{/ {
       in_setup = 0
       next
     }
@@ -146,7 +146,6 @@ if [ "$mode" = verify ]; then
   exit 0
 fi
 
-mkdir -p "$lazy_root"
 stage_root=$(mktemp -d)
 trap 'rm -rf -- "$stage_root"' EXIT
 
@@ -185,7 +184,17 @@ while IFS=$'\t' read -r name repo commit; do
       echo "sync-plugins: $name cloned at '${actual:-unknown}', want $commit" >&2
       exit 1
     fi
-    mv "$stage" "$dir"
+  fi
+done <<EOF
+$plugins
+EOF
+
+mkdir -p "$lazy_root"
+while IFS=$'\t' read -r name _ _; do
+  [ -n "$name" ] || continue
+  stage="$stage_root/$name"
+  if [ -d "$stage" ]; then
+    mv "$stage" "$lazy_root/$name"
   fi
 done <<EOF
 $plugins

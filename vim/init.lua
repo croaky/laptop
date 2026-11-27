@@ -111,7 +111,12 @@ require("lazy").setup({
 	{ "pangloss/vim-javascript" },
 
 	opts_extend = { "sources.default" },
-}, { lockfile = lockfile })
+}, {
+	lockfile = lockfile,
+	-- vim/sync-plugins.sh clones and verifies each plugin at its locked
+	-- commit. Never let lazy.nvim clone a missing plugin on startup.
+	install = { missing = false },
+})
 
 -- Add ~/.vim to runtimepath for custom autoload files
 vim.opt.runtimepath:prepend(vim.fn.expand("~/.vim"))
