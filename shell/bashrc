@@ -119,7 +119,7 @@ _tree_server() {
     if [[ -n "$url" && "$origin" == "${url%/}"/git/* ]]; then
       return 0
     fi
-  done < <(git config --get-regexp '^sockeye(\.[^.]+)?\.url$' 2>/dev/null)
+  done < <(git -C / config --global --includes --get-regexp '^sockeye(\.[^.]+)?\.url$' 2>/dev/null)
   return 1
 }
 

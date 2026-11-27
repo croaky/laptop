@@ -25,6 +25,7 @@ fi
 username=$(git config --get github.user || whoami)
 main_dir=$(git rev-parse --show-toplevel)
 tree_dir="$HOME/.worktrees/$(basename "$main_dir")/$1"
+here=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
 
 {
   git pull
@@ -37,14 +38,18 @@ tree_dir="$HOME/.worktrees/$(basename "$main_dir")/$1"
 
   # What the repo needs of a new worktree, if it needs anything. The
   # clone's `tree.setup` config key names a command, and this runs it
-  # in the worktree. `soc checkout` does the same, and `git
-  # delete-tree` reads `tree.teardown` at the other end. Reported
-  # rather than fatal: a worktree missing its setup is still worth
-  # having.
+  # in the worktree only when the repo is trusted. `soc checkout` does
+  # the same, and `git delete-tree` reads `tree.teardown` at the other
+  # end. Reported rather than fatal: a worktree missing its setup is
+  # still worth having.
   setup=$(git config --get tree.setup || true)
   if [ -n "$setup" ]; then
-    (cd "$tree_dir" && sh -c "$setup") ||
-      echo "tree.setup: failed"
+    if "$here/git-trust" --check "$main_dir"; then
+      (cd "$tree_dir" && sh -c "$setup") ||
+        echo "tree.setup: failed"
+    else
+      echo "tree.setup: skipped (untrusted repo; run git trust)"
+    fi
   fi
 } >&2
 

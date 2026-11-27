@@ -19,6 +19,7 @@ fi
 main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 tree=$(git rev-parse --show-toplevel)
 branch=$(git branch --show-current)
+here=$(CDPATH='' cd "$(dirname "$0")" && pwd -P)
 
 if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
   echo "Error: refusing to delete $branch" >&2
@@ -59,8 +60,12 @@ fi
   # create-tree` read `tree.setup` the same way.
   teardown=$(git -C "$main" config --get tree.teardown || true)
   if [ -n "$teardown" ]; then
-    (cd "$main" && sh -c "$teardown") ||
-      echo "tree.teardown: failed"
+    if "$here/git-trust" --check "$main"; then
+      (cd "$main" && sh -c "$teardown") ||
+        echo "tree.teardown: failed"
+    else
+      echo "tree.teardown: skipped (untrusted repo; run git trust)"
+    fi
   fi
 } >&2
 
