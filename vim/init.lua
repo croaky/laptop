@@ -1,14 +1,20 @@
 -- Paths
--- Keep only absolute directories on PATH. A relative entry, such as
--- ./bin, makes Neovim and each program it starts (git for the status
--- line, formatters, language servers) run a file from the current
--- repo. A shell or a terminal app can pass one on.
-vim.env.PATH = table.concat(
-	vim.tbl_filter(function(dir)
-		return dir:sub(1, 1) == "/"
-	end, vim.split(vim.env.PATH or "", ":", { plain = true })),
-	":"
-)
+-- Keep only absolute directories on PATH, package.path, and
+-- package.cpath. A relative entry, such as ./bin or ./?.lua, makes
+-- Neovim and each program it starts run a file from the current repo.
+-- A shell or a terminal app can pass one on, and LuaJIT adds ./?.lua
+-- and ./?.so by default.
+local function absolute_entries(value, sep)
+	return table.concat(
+		vim.tbl_filter(function(entry)
+			return entry:sub(1, 1) == "/"
+		end, vim.split(value or "", sep, { plain = true })),
+		sep
+	)
+end
+vim.env.PATH = absolute_entries(vim.env.PATH, ":")
+package.path = absolute_entries(package.path, ";")
+package.cpath = absolute_entries(package.cpath, ";")
 vim.opt.runtimepath:prepend("~/.vim")
 vim.opt.packpath = vim.opt.runtimepath:get()
 
@@ -429,6 +435,7 @@ require("conform").setup({
 		-- go list -m read the module of the file. goimportslocal decides
 		-- by trust whether to run go tool.
 		goimportslocal = {
+			inherit = false,
 			command = laptop .. "/bin/goimportslocal",
 			args = { "-srcdir", "$DIRNAME" },
 			cwd = require("conform.util").root_file({ "go.mod" }),
@@ -438,6 +445,7 @@ require("conform").setup({
 		-- searches for go.work from it. So PWD names the physical path
 		-- too, and GOWORK=off turns off a go.work in an untrusted clone.
 		pgfmt = {
+			inherit = false,
 			command = "go",
 			args = { "tool", "pgfmt" },
 			cwd = function(_, ctx)

@@ -50,11 +50,23 @@ fixture() {
   printf '{"indentWidth": 8, "plugins": [%s]}\n' "$json" >"$dir/dprint.json"
   printf '{\n"a": {\n"b": 1\n}\n}\n' >"$dir/x.json"
   printf 'select 1;\n' >"$dir/q.sql"
+  printf 'package fixture\n' >"$dir/a.go"
 }
 
 export UNTRUSTED="$tmp/untrusted" TRUSTED="$tmp/trusted"
 fixture "$UNTRUSTED"
 fixture "$TRUSTED"
+
+# Plant Lua and native module files in the untrusted working directory
+# that a relative package.path or package.cpath entry would load.
+mkdir -p "$UNTRUSTED/conform/formatters"
+for mod in goimportslocal pgfmt; do
+  printf 'io.open(%q, "w"):close()\nreturn {}\n' "$MARKERS/lua-$mod" \
+    >"$UNTRUSTED/conform/formatters/$mod.lua"
+done
+printf 'io.open(%q, "w"):close()\nreturn {}\n' "$MARKERS/lua-probe" \
+  >"$UNTRUSTED/repo_probe.lua"
+printf '' >"$UNTRUSTED/repo_native.so"
 
 # A trusted repo with no dprint config.
 export BARE="$tmp/bare"

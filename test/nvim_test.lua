@@ -19,11 +19,27 @@ local function open(path)
 end
 
 -- Behavior: Neovim, and each program it starts, gets a PATH with only
--- absolute directories.
+-- absolute directories. package.path and package.cpath hold only
+-- absolute templates, so require never loads from the working
+-- directory.
 for _, dir in ipairs(vim.split(vim.env.PATH, ":", { plain = true })) do
 	if dir:sub(1, 1) ~= "/" then
 		fail("PATH has a relative entry: " .. vim.inspect(dir))
 	end
+end
+for name, list in pairs({ ["package.path"] = package.path, ["package.cpath"] = package.cpath }) do
+	for _, entry in ipairs(vim.split(list, ";", { plain = true })) do
+		if entry ~= "" and entry:sub(1, 1) ~= "/" then
+			fail(name .. " has a relative entry: " .. vim.inspect(entry))
+		end
+	end
+end
+if pcall(require, "repo_probe") or marker("lua-probe") then
+	fail("require loaded repo_probe.lua from the working directory")
+end
+local ok_native, err_native = pcall(require, "repo_native")
+if ok_native or tostring(err_native):find("./repo_native.so", 1, true) then
+	fail("require probed ./repo_native.so in the working directory: " .. tostring(err_native))
 end
 
 -- Behavior: drawing the status line runs no project git.
@@ -125,6 +141,21 @@ if #got ~= 0 then
 	fail("SQL formatters with a go.mod above the repo are " .. vim.inspect(got) .. ", want {}")
 end
 
+-- Boundary: formatting a Go file in an untrusted repo, or resolving
+-- pgfmt in a trusted repo while Neovim runs in an untrusted directory,
+-- loads no Lua module from the working directory.
+buf = open(vim.env.UNTRUSTED .. "/a.go")
+conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "goimportslocal" } })
+if marker("lua-goimportslocal") then
+	fail("goimportslocal format loaded conform/formatters/goimportslocal.lua from cwd")
+end
+if conform.formatters.goimportslocal.inherit ~= false then
+	fail("goimportslocal must set inherit = false")
+end
+if conform.formatters.pgfmt.inherit ~= false then
+	fail("pgfmt must set inherit = false")
+end
+
 -- Behavior: pgfmt runs in the trusted module root with go.work off,
 -- and PWD names that root, not the directory where Neovim runs.
 local pgfmt = conform.formatters.pgfmt
@@ -136,6 +167,11 @@ end
 local env = pgfmt.env(pgfmt, ctx)
 if env.GOWORK ~= "off" or env.PWD ~= vim.env.TRUSTED then
 	fail("pgfmt env is " .. vim.inspect(env))
+end
+buf = open(vim.env.TRUSTED .. "/q.sql")
+conform.get_formatter_info("pgfmt", buf)
+if marker("lua-pgfmt") then
+	fail("pgfmt lookup loaded conform/formatters/pgfmt.lua from cwd")
 end
 
 if failures > 0 then
