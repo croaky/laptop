@@ -7,19 +7,13 @@ and the sibling code paths that no finding names yet.
 
 ## Threat model
 
-The workstation user is trusted. These sources are not trusted:
+Top-level `SECURITY.md` holds the permanent threat model, `git trust`
+boundaries, and accepted risks. Judge each finding against it.
 
-- The content of a cloned repo.
-- The content of a sockeye change that somebody else pushed and that
-  `co` or `createtree` opens.
-- A file that a script downloads from a URL that can change.
-
-A plan judges a finding by its attacker, its consequence, and its
-boundary. A structural change does not close a finding by
-association. Close a finding only when its fix criteria are met in
-source and the workstation runs the new code: a `git pull` in
-`~/laptop`, a new shell, a restarted Neovim, and a new run of
-`laptop.sh` where the fix is in that script.
+A structural change does not close a finding by association. Close a
+finding only when its fix criteria are met in source and the workstation
+runs the new code: a `git pull` in `~/laptop`, a new shell, a restarted
+Neovim, and a new run of `laptop.sh` where the fix is in that script.
 
 ## Order
 
@@ -35,19 +29,6 @@ Plan 001 shipped as the change that added `bin/git-trust`. Its text is
 in `git log -- todo/001-repo-trust.md`. A plan that starts a program
 from Neovim or the shell keeps its rule: no relative `PATH` entry, and
 repo-chosen code only in a repo that `git trust --check` accepts.
-
-## Accepted risks
-
-- `git trust` covers each worktree of the trusted repo. So it trusts
-  every person who can push a change to that repo, not only the user.
-  The user accepted this on 2026-11-19. Without it, each new change
-  worktree needs its own trust step. `README.md` and `bin/git-trust`
-  say this to each person who runs `git trust`.
-- The hosts list site can block any name, also one that the user
-  needs, such as `github.com` or the sockeye host. `bin/hostctl`
-  cannot tell a wanted name from an ad name. The user accepted this
-  on 2026-11-19, with no allow list until a block like that happens.
-  `hostctl --unblock` undoes a block at once.
 
 ## Checked paths
 
