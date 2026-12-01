@@ -107,8 +107,11 @@ wt=$(cd "$repo" && "$root/bin/git-create-tree" untrusted-wt 2>/dev/null) ||
 wt=$(cd "$repo" && "$root/bin/git-create-tree" trusted-wt 2>/dev/null) ||
   fail "git-create-tree failed in a trusted repo"
 [ -e "$setup_marker" ] || fail "git-create-tree did not run tree.setup in a trusted repo"
-(cd "$wt" && "$root/bin/git-delete-tree" >/dev/null 2>&1) ||
+delete_err=$(cd "$wt" && "$root/bin/git-delete-tree" 2>&1 >/dev/null) ||
   fail "git-delete-tree failed in a trusted repo"
+case "$delete_err" in
+  *getcwd* | *shell-init*) fail "git-delete-tree printed getcwd error on stderr: $delete_err" ;;
+esac
 [ -e "$teardown_marker" ] || fail "git-delete-tree did not run tree.teardown in a trusted repo"
 
 # Boundary: _tree_server reads sockeye.*.url from the user's global

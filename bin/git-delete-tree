@@ -28,6 +28,8 @@ if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
 fi
 
 {
+  cd "$main"
+
   if [ "$tree" = "$main" ]; then
     # The branch was never given a worktree of its own, so there is
     # nothing to remove and nothing named for it on disk.
