@@ -1,8 +1,7 @@
 #!/bin/bash
 
-# Test git/gitconfig safe.bareRepository, tree.setup/tree.teardown trust
-# checks in bin/git-create-tree and bin/git-delete-tree, and _tree_server
-# in shell/bashrc.
+# Test tree.setup/tree.teardown trust checks in bin/git-create-tree and
+# bin/git-delete-tree, and _tree_server in shell/bashrc.
 set -euo pipefail
 
 PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep '^/' | paste -sd: -)
@@ -28,45 +27,6 @@ fail() {
   echo "FAIL: $1" >&2
   failures=$((failures + 1))
 }
-
-# Boundary: with git/gitconfig as the global config, an embedded bare
-# repository layout inside a cloned repo fails before git reads its
-# config, so no command-valued key runs.
-marker="$tmp/markers/bare"
-bare_probe="$tmp/bare-probe.sh"
-printf '#!/bin/sh\ntouch %q\n' "$marker" >"$bare_probe"
-chmod +x "$bare_probe"
-
-embedded="$tmp/outer/embedded"
-mkdir -p "$embedded/objects" "$embedded/refs"
-printf 'ref: refs/heads/main\n' >"$embedded/HEAD"
-cat >"$embedded/config" <<EOF
-[core]
-  repositoryformatversion = 0
-  filemode = true
-  bare = true
-  fsmonitor = $bare_probe
-  pager = $bare_probe
-[alias]
-  st = !$bare_probe
-[tree]
-  setup = $bare_probe
-EOF
-
-for cmd in \
-  "git status" \
-  "git st" \
-  "git ls-files" \
-  "git diff-index HEAD" \
-  "$root/bin/git-create-tree testbranch"; do
-  # shellcheck disable=SC2086
-  if (cd "$embedded" && $cmd >/dev/null 2>&1); then
-    fail "$cmd succeeded inside an embedded bare repository"
-  fi
-done
-branch=$(cd "$embedded" && "$root/bin/git-current-branch" 2>/dev/null || true)
-[ -z "$branch" ] || fail "git-current-branch printed '$branch' inside an embedded bare repository"
-[ ! -e "$marker" ] || fail "git ran a command from an embedded bare repository config"
 
 # Behavior & boundary: git-create-tree and git-delete-tree run
 # tree.setup and tree.teardown only when git trust --check accepts the

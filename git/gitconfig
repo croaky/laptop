@@ -62,5 +62,3 @@
 [rerere]
   autoupdate = true
   enabled = true
-[safe]
-  bareRepository = explicit
