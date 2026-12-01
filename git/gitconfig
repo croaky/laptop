@@ -62,3 +62,10 @@
 [rerere]
   autoupdate = true
   enabled = true
+[safe]
+  # Refuse bare repositories unless the caller passes --git-dir or
+  # GIT_DIR. This blocks a tracked bare-layout directory in an untrusted
+  # clone from supplying command-valued config keys. Test suites that
+  # run git against a bare repo pass --git-dir, GIT_DIR, or
+  # -c safe.bareRepository=all.
+  bareRepository = explicit
