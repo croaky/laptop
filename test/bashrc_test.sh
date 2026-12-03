@@ -27,6 +27,7 @@ fi
 project="$tmp/project"
 markers="$tmp/markers"
 stub="$tmp/stub"
+export XDG_CACHE_HOME="$tmp/home/.cache"
 mkdir -p "$project/bin" "$markers" "$stub" "$tmp/home"
 git -C "$project" init -q
 for name in git git-current-branch soc; do
@@ -55,7 +56,7 @@ fail() {
 # an empty entry, as an older shell or a terminal app can pass on. The
 # shell has no terminal, so it can write job control warnings to
 # stderr.
-out=$(cd "$project" && HOME="$tmp/home" PATH="./inherited::$stub:$root/bin:$PATH" \
+out=$(cd "$project" && HOME="$tmp/home" TERM_PROGRAM="" PATH="./inherited::$stub:$root/bin:$PATH" \
   "$bash" --norc --noprofile -i -c '
     source "$1"
     printf "%s\n" "$PATH"
@@ -84,6 +85,64 @@ esac
 
 # Behavior: shell start-up runs no project soc.
 [ ! -e "$markers/soc" ] || fail "start-up ran ./bin/soc"
+
+# Behavior: an exported PS1 stays as set.
+exported_ps1=$(HOME="$tmp/home" TERM_PROGRAM="" PS1='custom$ ' \
+  "$bash" --norc --noprofile -i -c '
+    source "$1"
+    printf "%s\n" "$PS1"
+  ' _ "$root/shell/bashrc" 2>/dev/null)
+[ "$exported_ps1" = 'custom$ ' ] || fail "exported PS1 changed: $exported_ps1"
+
+# Behavior: Warp skips PS1 setup and soc completion.
+soc_stub="$tmp/soc-bin"
+soc_cache="$tmp/cache"
+soc_calls="$tmp/soc-calls"
+mkdir -p "$soc_stub" "$soc_cache"
+cat >"$soc_stub/soc" <<EOF
+#!/bin/sh
+printf '1\n' >>"$soc_calls"
+printf 'SOC_COMPLETION_LOADED=1\n'
+EOF
+chmod +x "$soc_stub/soc"
+
+warp_out=$(cd "$project" && HOME="$tmp/home" XDG_CACHE_HOME="$soc_cache" TERM_PROGRAM="WarpTerminal" PATH="$soc_stub:$PATH" \
+  "$bash" --norc --noprofile -i -c '
+    source "$1"
+    printf "%s\n%s\n" "$PS1" "${SOC_COMPLETION_LOADED-0}"
+  ' _ "$root/shell/bashrc" 2>/dev/null)
+warp_ps1=$(printf '%s\n' "$warp_out" | sed -n 1p)
+warp_soc=$(printf '%s\n' "$warp_out" | sed -n 2p)
+case $warp_ps1 in
+  *git_prompt_info*) fail "Warp set PS1 with git_prompt_info: $warp_ps1" ;;
+esac
+[ "$warp_soc" = "0" ] || fail "Warp loaded soc completion"
+[ ! -e "$soc_calls" ] || fail "Warp ran soc"
+
+# Behavior: soc completion caches output and rebuilds when soc changes.
+run_soc_shell() {
+  HOME="$tmp/home" XDG_CACHE_HOME="$soc_cache" TERM_PROGRAM="" PATH="$soc_stub:$PATH" \
+    "$bash" --norc --noprofile -i -c '
+      source "$1"
+      printf "%s\n" "${SOC_COMPLETION_LOADED-0}"
+    ' _ "$root/shell/bashrc" 2>/dev/null
+}
+
+loaded1=$(run_soc_shell)
+[ "$loaded1" = "1" ] || fail "first shell did not load soc completion"
+calls1=$(wc -l <"$soc_calls" | tr -d ' ')
+[ "$calls1" = "1" ] || fail "first shell ran soc $calls1 times"
+
+loaded2=$(run_soc_shell)
+[ "$loaded2" = "1" ] || fail "second shell did not load cached soc completion"
+calls2=$(wc -l <"$soc_calls" | tr -d ' ')
+[ "$calls2" = "1" ] || fail "second shell ran soc instead of using cache ($calls2)"
+
+touch -t 203001010000 "$soc_stub/soc"
+loaded3=$(run_soc_shell)
+[ "$loaded3" = "1" ] || fail "third shell did not reload soc completion"
+calls3=$(wc -l <"$soc_calls" | tr -d ' ')
+[ "$calls3" = "2" ] || fail "updating soc did not rebuild cache ($calls3)"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "ok bashrc_test"

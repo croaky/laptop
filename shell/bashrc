@@ -78,36 +78,59 @@ HISTSIZE=10000
 HISTFILESIZE=50000
 shopt -s histappend
 
-# fzf: Ctrl-T, Ctrl-R, Alt-C, and ** completion
-if [ -e "$BREW/opt/fzf/shell" ]; then
-  # shellcheck source=/dev/null
-  source "$BREW/opt/fzf/shell/completion.bash"
-  # shellcheck source=/dev/null
-  source "$BREW/opt/fzf/shell/key-bindings.bash"
-fi
-
-# Completion. bash-completion@2 also loads the completion for git and
-# for each other command that Homebrew installs.
-if [ -r "$BREW/etc/profile.d/bash_completion.sh" ]; then
-  # shellcheck source=/dev/null
-  source "$BREW/etc/profile.d/bash_completion.sh"
-fi
-
-# Prompt
-# git_prompt_info prints the current branch in bold green. \001 and
-# \002 mark the color codes, so bash does not count them in the
-# prompt width. The prompt gets this output through command
-# substitution, and bash does not expand that output again. So a
-# branch name such as $(cmd) stays text.
-git_prompt_info() {
-  local current_branch
-  current_branch=$(git current-branch 2>/dev/null)
-  if [[ -n $current_branch ]]; then
-    printf ' \001\033[1;32m\002%s\001\033[0m\002' "$current_branch"
+# Warp uses its own input editor, prompt, and completions. Skip
+# readline setup and PS1 in Warp to keep new tabs fast.
+if [[ ${TERM_PROGRAM-} != "WarpTerminal" ]]; then
+  # fzf: Ctrl-T, Ctrl-R, Alt-C, and ** completion
+  if [ -e "$BREW/opt/fzf/shell" ]; then
+    # shellcheck source=/dev/null
+    source "$BREW/opt/fzf/shell/completion.bash"
+    # shellcheck source=/dev/null
+    source "$BREW/opt/fzf/shell/key-bindings.bash"
   fi
-}
-if ! env | grep -q '^PS1='; then
-  PS1='\[\033[1;34m\]\W\[\033[0m\]$(git_prompt_info) \$ '
+
+  # Completion. bash-completion@2 also loads the completion for git and
+  # for each other command that Homebrew installs.
+  if [ -r "$BREW/etc/profile.d/bash_completion.sh" ]; then
+    # shellcheck source=/dev/null
+    source "$BREW/etc/profile.d/bash_completion.sh"
+  fi
+
+  # Prompt
+  # git_prompt_info prints the current branch in bold green. \001 and
+  # \002 mark the color codes, so bash does not count them in the
+  # prompt width. The prompt gets this output through command
+  # substitution, and bash does not expand that output again. So a
+  # branch name such as $(cmd) stays text.
+  git_prompt_info() {
+    local current_branch
+    current_branch=$(git current-branch 2>/dev/null)
+    if [[ -n $current_branch ]]; then
+      printf ' \001\033[1;32m\002%s\001\033[0m\002' "$current_branch"
+    fi
+  }
+  if [[ ${PS1@a} != *x* ]]; then
+    PS1='\[\033[1;34m\]\W\[\033[0m\]$(git_prompt_info) \$ '
+  fi
+
+  # Sockeye completion. Cache the output and rebuild it when soc changes.
+  _load_soc_completion() {
+    local soc_bin cache tmp
+    soc_bin=$(type -P soc) || return 0
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/soc-completion.bash"
+    if [[ ! -r $cache || ! -s $cache || $soc_bin -nt $cache ]]; then
+      mkdir -p "${cache%/*}" 2>/dev/null || return 0
+      tmp="$cache.$BASHPID"
+      if ! "$soc_bin" completion bash >"$tmp" 2>/dev/null || ! mv -f "$tmp" "$cache" 2>/dev/null; then
+        rm -f "$tmp"
+        return 0
+      fi
+    fi
+    # shellcheck source=/dev/null
+    source "$cache"
+  }
+  _load_soc_completion
+  unset -f _load_soc_completion
 fi
 
 # Git
@@ -173,10 +196,4 @@ TAILSCALE="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 if [ -x "$TAILSCALE" ]; then
   # shellcheck disable=SC2139
   alias tailscale="$TAILSCALE"
-fi
-
-# Sockeye
-if command -v soc >/dev/null 2>&1; then
-  # shellcheck source=/dev/null
-  source <(soc completion bash)
 fi
