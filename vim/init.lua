@@ -97,7 +97,35 @@ require("lazy").setup({
 	-- Filesystem, :Rename, :Git blame
 	{ "pbrisbin/vim-mkdir" },
 	{ "tpope/vim-eunuch" },
-	{ "tpope/vim-fugitive" },
+	{
+		"tpope/vim-fugitive",
+		config = function()
+			-- Remove fugitive's deprecated index handler and restrict
+			-- FugitiveIsGitDir to .git paths. Otherwise opening index or
+			-- running fugitive inside a tracked bare-layout directory passes
+			-- that directory to git --git-dir, bypassing safe.bareRepository.
+			vim.api.nvim_clear_autocmds({
+				group = "fugitive",
+				event = "BufReadCmd",
+				pattern = "index{,.lock}",
+			})
+			vim.cmd([[
+				function! FugitiveIsGitDir(...) abort
+					if !a:0 || type(a:1) !=# type('')
+						return !empty(call('FugitiveGitDir', a:000))
+					endif
+					let path = substitute(a:1, '[\/]$', '', '')
+					if path !~# '\%(^\|[\/]\)\.git\%([\/]\|$\)'
+						return 0
+					endif
+					let path .= '/'
+					return getfsize(path.'HEAD') > 10 && (
+								\ isdirectory(path.'objects') && isdirectory(path.'refs') ||
+								\ getftype(path.'commondir') ==# 'file')
+				endfunction
+			]])
+		end,
+	},
 
 	-- Alignment, auto pairs, auto tags
 	{ "alvan/vim-closetag" },

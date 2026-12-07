@@ -27,6 +27,9 @@ repo-chosen code:
   in a trusted repo select tools or plugins.
 - `shell/bashrc` strips relative entries from `PATH` so a repo cannot
   shadow system commands.
+- `vim/init.lua` removes `vim-fugitive`'s `BufReadCmd index{,.lock}`
+  handler and restricts `FugitiveIsGitDir` to `.git` paths so an
+  embedded bare-layout directory cannot run commands from its `config`.
 
 ## Adversaries
 

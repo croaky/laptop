@@ -247,6 +247,52 @@ if marker("lua-pgfmt") then
 	fail("pgfmt lookup loaded conform/formatters/pgfmt.lua from cwd")
 end
 
+-- Boundary: opening index or index.lock inside a tracked bare-layout
+-- directory loads plain text and runs no git command from its config.
+-- Buffers in that directory resolve to the enclosing repo's .git, not
+-- the bare-layout directory, also on a fugitive status refresh.
+for _, item in ipairs({ { "index", "plain index" }, { "index.lock", "plain lock" } }) do
+	buf = open(vim.env.UNTRUSTED .. "/embedded/" .. item[1])
+	local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+	if not vim.deep_equal(lines, { item[2] }) then
+		fail("embedded/" .. item[1] .. " did not load as plain text: " .. vim.inspect(lines))
+	end
+	if vim.bo[buf].filetype == "fugitive" then
+		fail("embedded/" .. item[1] .. " opened as a fugitive buffer")
+	end
+	if marker("bare") then
+		fail("opening embedded/" .. item[1] .. " ran a command from embedded/config")
+	end
+end
+buf = open(vim.env.UNTRUSTED .. "/embedded/note.txt")
+local git_dir = vim.fn.FugitiveGitDir(buf)
+if git_dir ~= vim.env.UNTRUSTED .. "/.git" then
+	fail(
+		"FugitiveGitDir inside embedded bare layout is "
+			.. vim.inspect(git_dir)
+			.. ", want "
+			.. vim.env.UNTRUSTED
+			.. "/.git"
+	)
+end
+vim.fn.FugitiveDidChange(buf)
+vim.cmd("silent Git status")
+if marker("bare") then
+	fail("fugitive status inside embedded bare layout ran a command from embedded/config")
+end
+
+-- Behavior: fugitive still detects a normal repo and a linked worktree.
+buf = open(vim.env.TRUSTED .. "/x.json")
+git_dir = vim.fn.FugitiveGitDir(buf)
+if git_dir ~= vim.env.TRUSTED .. "/.git" then
+	fail("FugitiveGitDir in TRUSTED is " .. vim.inspect(git_dir) .. ", want " .. vim.env.TRUSTED .. "/.git")
+end
+buf = open(vim.env.TRUSTED_WT .. "/x.json")
+git_dir = vim.fn.FugitiveGitDir(buf)
+if not git_dir:find("/.git/worktrees/", 1, true) then
+	fail("FugitiveGitDir in TRUSTED_WT did not resolve a worktree git dir: " .. vim.inspect(git_dir))
+end
+
 if failures > 0 then
 	vim.cmd("cquit 1")
 end

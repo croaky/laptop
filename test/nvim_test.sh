@@ -116,6 +116,33 @@ GO
   printf 'package thirdparty\n' >"$dir/a.go"
 done
 
+# Plant a tracked bare-layout directory inside UNTRUSTED whose config
+# names a probe in each command-valued key from test/git_test.sh.
+bare_probe="$tmp/bare-probe.sh"
+printf '#!/bin/sh\ntouch %q\n' "$MARKERS/bare" >"$bare_probe"
+chmod +x "$bare_probe"
+embedded="$UNTRUSTED/embedded"
+mkdir -p "$embedded/objects" "$embedded/refs"
+printf 'ref: refs/heads/main\n' >"$embedded/HEAD"
+cat >"$embedded/config" <<EOF
+[core]
+  repositoryformatversion = 0
+  filemode = true
+  bare = true
+  fsmonitor = $bare_probe
+  pager = $bare_probe
+[alias]
+  st = !$bare_probe
+[tree]
+  setup = $bare_probe
+  teardown = $bare_probe
+EOF
+printf 'plain index\n' >"$embedded/index"
+printf 'plain lock\n' >"$embedded/index.lock"
+printf 'note\n' >"$embedded/note.txt"
+git -C "$UNTRUSTED" add embedded
+git -C "$UNTRUSTED" commit -q -m "add embedded bare layout"
+
 # Plant Lua and native module files in the untrusted working directory
 # that a relative package.path or package.cpath entry would load.
 mkdir -p "$UNTRUSTED/conform/formatters"
