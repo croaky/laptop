@@ -73,15 +73,9 @@ rm ~/.ssh/id_ed25519
 ```
 
 3. Enable the SSH agent in 1Password under Settings > Developer.
-4. Add the agent socket to `~/.ssh/config.private`:
 
-```sshconfig
-Host *
-  IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-```
-
-`cli/ssh` includes `~/.ssh/config.private*`. Do not run `ssh-agent` or
-`ssh-add` when you use the 1Password SSH agent.
+`cli/ssh` sets `IdentityAgent` to the 1Password SSH agent socket. Do
+not run `ssh-agent` or `ssh-add` when you use the 1Password SSH agent.
 
 ## Git
 
