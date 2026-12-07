@@ -10,7 +10,7 @@
 # - language servers (Bash, Go, HTML, Lua, TypeScript)
 # - macOS settings (hot corners off, click wallpaper to reveal desktop off,
 #   window shortcuts)
-# - CLIs (awscli, bat, cb, fd, fzf, gh, git, op, rg, tree, ubi)
+# - CLIs (awscli, bat, cb, fd, fzf, gh, git, op, openssh, rg, tree, ubi)
 # - my commands (browse, calc, mdembed, procman, tun)
 # - databases (Postgres dev and test clusters)
 # - local host names (`bin/hostctl` edits /etc/hosts)
@@ -134,6 +134,7 @@ brew bundle --file=- <<EOF
 tap "CrunchyData/brew", trusted: true
 tap "ubicloud/cli", trusted: true
 
+cask "1password"
 # The 1Password app unlocks op with Touch ID only when op is in
 # /opt/homebrew/bin or /usr/local/bin, so op is a cask, not a
 # downloaded binary in ~/.local/bin.
@@ -154,6 +155,7 @@ brew "git"
 brew "go"
 brew "lua-language-server"
 brew "neovim"
+brew "openssh" # post-quantum SSH: https://dancroak.com/unix/ssh#post-quantum
 brew "postgresql@$PG_VERSION"
 brew "ripgrep"
 brew "rust" # cargo/rustc for ~/warp

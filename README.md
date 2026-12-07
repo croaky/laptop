@@ -44,34 +44,44 @@ They are one-time setup items.
 
 ## SSH key
 
-Ed25519 uses elliptic curve cryptography
-with good security and performance.
+`laptop.sh` installs Homebrew OpenSSH for
+[post-quantum key exchange](https://dancroak.com/unix/ssh#post-quantum)
+(`mlkem768x25519-sha256`) and faster security updates.
 
-Create the key:
+Create an Ed25519 key with a strong passphrase:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -C "$(whoami)@$(hostname)"
 ```
 
-Start the SSH agent:
-
-```bash
-eval "$(ssh-agent -s)"
-```
-
-Add the private key to the SSH agent on macOS:
-
-```bash
-ssh-add --apple-use-keychain ~/.ssh/id_ed25519
-```
-
-Copy the public key to macOS clipboard:
+Copy the public key to the macOS clipboard:
 
 ```bash
 cat ~/.ssh/id_ed25519.pub | pbcopy
 ```
 
 [Upload the public key to GitHub](https://github.com/settings/keys).
+
+Store the private key in 1Password to keep it off disk and require
+Touch ID approval per application:
+
+1. Import `~/.ssh/id_ed25519` into 1Password as an SSH Key item.
+2. Delete the private key from disk:
+
+```bash
+rm ~/.ssh/id_ed25519
+```
+
+3. Enable the SSH agent in 1Password under Settings > Developer.
+4. Add the agent socket to `~/.ssh/config.private`:
+
+```sshconfig
+Host *
+  IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+```
+
+`cli/ssh` includes `~/.ssh/config.private*`. Do not run `ssh-agent` or
+`ssh-add` when you use the 1Password SSH agent.
 
 ## Git
 
