@@ -1,8 +1,9 @@
 #!/bin/bash
 #
-# git trust              trust the repo of the current directory
-# git trust --check DIR  exit 0 if DIR is in a trusted repo
-# git trust --unset      remove trust for the repo of the current directory
+# git trust                    trust the repo of the current directory
+# git trust --check DIR        exit 0 if DIR is in a trusted repo
+# git trust --check-file FILE  exit 0 if FILE is tracked in a trusted repo
+# git trust --unset            remove trust for the repo of the current directory
 #
 # A trusted repo may choose code that runs on this machine: the go tool
 # versions that its go.mod or tools.mod pins, and its own dprint
@@ -18,7 +19,9 @@
 #
 # --check runs no git command in DIR, because DIR can be hostile. It
 # reads only the trust store, <root>/.git/laptop-trust, the trusted
-# repo's worktree list, and the worktree's .git file.
+# repo's worktree list, and the worktree's .git file. --check-file runs
+# git ls-files only after it verifies that the enclosing repo or
+# worktree is trusted, and always against that verified top directory.
 
 set -euo pipefail
 
@@ -128,44 +131,74 @@ unset_root() {
   done < <(roots)
 }
 
+# trusted_top DIR: print the verified trusted repo or worktree top for
+# DIR and exit 0, or exit 1 when DIR is not inside a trusted repo.
+trusted_top() {
+  local top entry token root gitdir path worktree admin
+  top=$(toplevel "$1") || return 1
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    token=${entry%% *}
+    root=${entry#* }
+    [ "$token" != "$entry" ] || continue
+    valid_token "$token" || continue
+    root_token_matches "$root" "$token" || continue
+    if [ "$top" = "$root" ]; then
+      printf '%s\n' "$top"
+      return 0
+    fi
+    # git writes the path of each worktree's .git file here. With
+    # --relative-paths, the path is relative to the directory that
+    # holds the gitdir file, not to the current directory.
+    for gitdir in "$root"/.git/worktrees/*/gitdir; do
+      [ -f "$gitdir" ] && [ ! -L "$gitdir" ] || continue
+      path=""
+      exact path "$gitdir" || continue
+      case $path in
+        /*) ;;
+        *) path=${gitdir%/*}/$path ;;
+      esac
+      worktree=$(resolve "${path%/*}") || continue
+      if [ "$top" = "$worktree" ]; then
+        admin=$(resolve "${gitdir%/*}") || continue
+        if worktree_points_back "$top" "$admin"; then
+          printf '%s\n' "$top"
+          return 0
+        fi
+      fi
+    done
+  done < <(roots)
+  return 1
+}
+
 case "${1:-}" in
   --check)
     [ $# -eq 2 ] || {
       echo "usage: git trust --check DIR" >&2
       exit 2
     }
-    top=$(toplevel "$2") || exit 1
-    while IFS= read -r entry; do
-      [ -n "$entry" ] || continue
-      token=${entry%% *}
-      root=${entry#* }
-      [ "$token" != "$entry" ] || continue
-      valid_token "$token" || continue
-      root_token_matches "$root" "$token" || continue
-      if [ "$top" = "$root" ]; then
-        exit 0
-      fi
-      # git writes the path of each worktree's .git file here. With
-      # --relative-paths, the path is relative to the directory that
-      # holds the gitdir file, not to the current directory.
-      for gitdir in "$root"/.git/worktrees/*/gitdir; do
-        [ -f "$gitdir" ] && [ ! -L "$gitdir" ] || continue
-        path=""
-        exact path "$gitdir" || continue
-        case $path in
-          /*) ;;
-          *) path=${gitdir%/*}/$path ;;
-        esac
-        worktree=$(resolve "${path%/*}") || continue
-        if [ "$top" = "$worktree" ]; then
-          admin=$(resolve "${gitdir%/*}") || continue
-          if worktree_points_back "$top" "$admin"; then
-            exit 0
-          fi
-        fi
-      done
-    done < <(roots)
-    exit 1
+    trusted_top "$2" >/dev/null
+    ;;
+  --check-file)
+    [ $# -eq 2 ] || {
+      echo "usage: git trust --check-file FILE" >&2
+      exit 2
+    }
+    case $2 in
+      "" | */ | *$'\n'*) exit 1 ;;
+    esac
+    dir=$(resolve "$(dirname -- "$2")") || exit 1
+    base=${2##*/}
+    [ -n "$base" ] && [ "$base" != "." ] && [ "$base" != ".." ] || exit 1
+    phys="$dir/$base"
+    [ -f "$phys" ] && [ ! -L "$phys" ] || exit 1
+    top=$(trusted_top "$dir") || exit 1
+    rel=${phys#"$top"/}
+    [ "$rel" != "$phys" ] || exit 1
+    case $rel in
+      .git | .git/*) exit 1 ;;
+    esac
+    git --literal-pathspecs -C "$top" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1
     ;;
   "")
     # The main clone holds the common .git directory, also when the
@@ -183,7 +216,7 @@ case "${1:-}" in
     existing=""
     if [ -f "$root/.git/laptop-trust" ] && [ ! -L "$root/.git/laptop-trust" ] &&
       exact existing "$root/.git/laptop-trust" && valid_token "$existing" &&
-      roots | grep -qxF "$existing $root"; then
+      grep -qxF "$existing $root" < <(roots); then
       echo "trusted $root"
       exit 0
     fi
@@ -210,7 +243,7 @@ case "${1:-}" in
     echo "untrusted $root"
     ;;
   *)
-    echo "usage: git trust [--check DIR | --unset]" >&2
+    echo "usage: git trust [--check DIR | --check-file FILE | --unset]" >&2
     exit 2
     ;;
 esac

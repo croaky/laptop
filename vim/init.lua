@@ -333,21 +333,21 @@ vim.api.nvim_set_keymap("t", "<Esc>", "<C-\\><C-n>", { noremap = true })
 -- a symlink to it.
 local laptop = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":h:h")
 
--- trusted reports whether the repo that holds dir is trusted. Only a
--- trusted repo may choose code that runs on save: the go tool versions
--- that it pins and its own dprint config. `git trust` in a repo trusts
--- it. See bin/git-trust.
-local function trusted(dir)
-	return vim.system({ laptop .. "/bin/git-trust", "--check", dir }):wait().code == 0
+-- trusted_file reports whether path is a tracked regular file inside a
+-- trusted repo. Only a tracked file in a trusted repo may choose code
+-- that runs on save: the go tool versions that it pins and its own
+-- dprint config. `git trust` in a repo trusts it. See bin/git-trust.
+local function trusted_file(path)
+	return vim.system({ laptop .. "/bin/git-trust", "--check-file", path }):wait().code == 0
 end
 
 -- pgfmt_root gives the directory of the go.mod that go tool pgfmt reads
 -- for a file in dir, or nil when the editor must not run it. Such a
 -- repo runs its pinned pgfmt in its sqlfmt check, and the editor runs
--- the same one. The go.mod must pin pgfmt and be inside the trusted
--- repo that holds dir. The search starts from the physical path and
--- stops at the repo root, so the trust check and the go.mod that Go
--- reads refer to one repo. A symlink cannot move either of them.
+-- the same one. The go.mod must be tracked in the trusted repo that
+-- holds dir and must pin pgfmt. The search starts from the physical
+-- path and stops at the repo root, so the trust check and the go.mod
+-- that Go reads refer to one file. A symlink cannot move either of them.
 local function pgfmt_root(dir)
 	local real = vim.uv.fs_realpath(dir)
 	local top = real and vim.fs.root(real, ".git")
@@ -355,24 +355,24 @@ local function pgfmt_root(dir)
 		return nil
 	end
 	local gomod = vim.fs.find("go.mod", { upward = true, path = real, stop = vim.fs.dirname(top) })[1]
-	if not gomod then
+	if not gomod or not trusted_file(gomod) then
 		return nil
 	end
 	for line in io.lines(gomod) do
 		if line:find("github.com/croaky/pgfmt/cmd/pgfmt", 1, true) then
-			return trusted(real) and vim.fs.dirname(gomod) or nil
+			return vim.fs.dirname(gomod)
 		end
 	end
 	return nil
 end
 
 -- dprint_config gives the dprint config for a file in dir. It is the
--- nearest dprint config at or above dir, inside the repo that holds
--- dir, when that repo is trusted. In all other cases it is the user's
--- config. dprint always gets --config, so it never reads a config from
--- its working directory, which can be an untrusted repo. The search
--- starts from the physical path, so a symlink cannot move it into
--- another repo.
+-- nearest tracked dprint config at or above dir, inside the trusted
+-- repo that holds dir. In all other cases it is the user's config.
+-- dprint always gets --config, so it never reads a config from its
+-- working directory, which can be an untrusted repo or an untracked
+-- directory. The search starts from the physical path, so a symlink
+-- cannot move it into another repo.
 local function dprint_config(dir)
 	local user = vim.fn.expand("~/.config/dprint/dprint.jsonc")
 	local real = vim.uv.fs_realpath(dir)
@@ -380,14 +380,16 @@ local function dprint_config(dir)
 	if not top then
 		return user
 	end
-	local config = vim.fs.find({
+	local configs = vim.fs.find({
 		"dprint.json",
 		".dprint.json",
 		"dprint.jsonc",
 		".dprint.jsonc",
-	}, { upward = true, path = real, stop = vim.fs.dirname(top) })[1]
-	if config and trusted(real) then
-		return config
+	}, { upward = true, path = real, stop = vim.fs.dirname(top), limit = math.huge })
+	for _, config in ipairs(configs) do
+		if trusted_file(config) then
+			return config
+		end
 	end
 	return user
 end

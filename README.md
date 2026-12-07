@@ -123,9 +123,11 @@ can hold programs. The shell and Neovim do not run them by themselves:
   `~/go/bin`, the versions that `laptop.sh` pins.
 
 A trusted repo also gets the code that it chooses:
-the `goimports` and `pgfmt` versions that its `go.mod` or `tools.mod`
-pins as go tools, its own `dprint.json`, and its `tree.setup` and
-`tree.teardown` commands in `git create-tree` and `git delete-tree`.
+the `goimports` and `pgfmt` versions that a tracked `go.mod` or
+`tools.mod` pins as go tools, its tracked `dprint.json`, and its
+`tree.setup` and `tree.teardown` commands in `git create-tree` and
+`git delete-tree`. Untracked or ignored config files under a trusted
+repo do not run repo-selected tools.
 The formatters turn off `go.work`, also in a trusted repo,
 because a symlink can put the `go.work` of another repo in effect.
 To trust a repo and all its worktrees, run this in the repo:

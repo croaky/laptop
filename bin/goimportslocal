@@ -58,18 +58,20 @@ gomod=${gomod%.}
 gomod=${gomod%$'\n'}
 root=${gomod%/*}
 pin=golang.org/x/tools/cmd/goimports
-trusted=false
+use_tool=""
 case $gomod in
   *$'\n'*) ;;
   /*/go.mod)
-    if [ -f "$gomod" ] && "$here/git-trust" --check "$root"; then
-      trusted=true
+    if [ -f "$root/tools.mod" ] && "$here/git-trust" --check-file "$root/tools.mod" && grep -qs "$pin" "$root/tools.mod"; then
+      use_tool=tools
+    elif [ -f "$gomod" ] && "$here/git-trust" --check-file "$gomod" && grep -qs "$pin" "$gomod"; then
+      use_tool=mod
     fi
     ;;
 esac
-if $trusted && grep -qs "$pin" "$root/tools.mod"; then
+if [ "$use_tool" = tools ]; then
   goimports=(go tool -modfile="$root/tools.mod" goimports)
-elif $trusted && grep -qs "$pin" "$gomod"; then
+elif [ "$use_tool" = mod ]; then
   goimports=(go tool goimports)
 else
   # No go install here: inside a module, it builds what the module's

@@ -21,9 +21,10 @@ repo-chosen code:
 
 - `git trust` pairs a random token in `<root>/.git/laptop-trust` with a
   `laptop.trusted` entry in `~/.gitconfig.local`.
-- `vim/init.lua` and `bin/goimportslocal` call `git trust --check DIR`
-  before using a repo's `go.mod`/`tools.mod` tools or local `dprint`
-  config.
+- `vim/init.lua` and `bin/goimportslocal` call
+  `git trust --check-file FILE` before using a repo's `go.mod`,
+  `tools.mod`, or local `dprint` config, so only tracked regular files
+  in a trusted repo select tools or plugins.
 - `shell/bashrc` strips relative entries from `PATH` so a repo cannot
   shadow system commands.
 

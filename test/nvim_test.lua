@@ -98,6 +98,42 @@ if not line:match("^        ") then
 	fail("dprint did not read the project config in a trusted repo")
 end
 
+-- Behavior: in a linked worktree and a tracked nested module of a
+-- trusted repo, dprint keeps the tracked project config.
+buf = open(vim.env.TRUSTED_WT .. "/x.json")
+conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+line = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] or ""
+if not line:match("^        ") then
+	fail("dprint did not read the tracked config in a linked worktree")
+end
+buf = open(vim.env.TRUSTED .. "/sub/x.json")
+conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+line = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] or ""
+if line ~= '      "a": {' then
+	fail("dprint did not read the tracked nested config: " .. vim.inspect(line))
+end
+
+-- Boundary: untracked and ignored dprint.json files under a trusted
+-- repo are skipped. Under TRUSTED, dprint falls back to the repo's
+-- tracked config (indentWidth 8). Under BARE, dprint falls back to the
+-- user config (indentWidth 2).
+for _, sub in ipairs({ "tmp/thirdparty", "untracked/thirdparty" }) do
+	buf = open(vim.env.TRUSTED .. "/" .. sub .. "/x.json")
+	conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+	line = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] or ""
+	if not line:match("^        ") then
+		fail("dprint read untracked config in TRUSTED/" .. sub .. ": " .. vim.inspect(line))
+	end
+	buf = open(vim.env.TRUSTED .. "/" .. sub .. "/doc.md")
+	conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+end
+buf = open(vim.env.BARE .. "/tmp/thirdparty/x.json")
+conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+line = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] or ""
+if line ~= '  "a": {' then
+	fail("dprint read untracked config in BARE/tmp/thirdparty: " .. vim.inspect(line))
+end
+
 -- Boundary: in a trusted repo with no dprint config, dprint reads the
 -- user's config, not the dprint.json of the untrusted repo where
 -- Neovim runs.
@@ -121,10 +157,40 @@ if #got ~= 0 then
 	fail("untrusted SQL formatters are " .. vim.inspect(got) .. ", want {}")
 end
 
--- Behavior: in a trusted repo, the pgfmt pin still selects pgfmt.
+-- Behavior: in a trusted repo, its linked worktree, and a tracked
+-- nested module, the pgfmt pin still selects pgfmt.
 got = sql_formatters(vim.env.TRUSTED)
 if not vim.deep_equal(got, { "pgfmt" }) then
 	fail("trusted SQL formatters are " .. vim.inspect(got) .. ', want { "pgfmt" }')
+end
+got = sql_formatters(vim.env.TRUSTED_WT)
+if not vim.deep_equal(got, { "pgfmt" }) then
+	fail("worktree SQL formatters are " .. vim.inspect(got) .. ', want { "pgfmt" }')
+end
+got = sql_formatters(vim.env.TRUSTED .. "/sub")
+if not vim.deep_equal(got, { "pgfmt" }) then
+	fail("tracked nested SQL formatters are " .. vim.inspect(got) .. ', want { "pgfmt" }')
+end
+
+-- Boundary: an untracked or ignored go.mod under a trusted repo
+-- selects no SQL formatter, and goimportslocal does not run go tool
+-- from untracked go.mod or tools.mod.
+for _, dir in ipairs({
+	vim.env.TRUSTED .. "/tmp/thirdparty",
+	vim.env.TRUSTED .. "/untracked/thirdparty",
+	vim.env.BARE .. "/tmp/thirdparty",
+}) do
+	got = sql_formatters(dir)
+	if #got ~= 0 then
+		fail("untracked SQL formatters in " .. dir .. " are " .. vim.inspect(got) .. ", want {}")
+	end
+end
+for _, sub in ipairs({ "tmp/thirdparty", "untracked/thirdparty" }) do
+	buf = open(vim.env.TRUSTED .. "/" .. sub .. "/a.go")
+	conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "goimportslocal" } })
+	if marker("goimports-untracked") then
+		fail("goimportslocal ran go tool from untracked TRUSTED/" .. sub)
+	end
 end
 
 -- Boundary: through a symlink in an untrusted repo whose go.mod pins

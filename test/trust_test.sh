@@ -216,6 +216,100 @@ rm -f "$MARKER"
   fail "goimportslocal failed in a trusted module"
 [ -e "$MARKER" ] || fail "goimportslocal did not run go tool in a trusted module"
 
+# Behavior: in a linked worktree, --check-file accepts tracked files
+# and goimportslocal keeps go tool.
+"$trust" --check-file "$main/go.mod" || fail "--check-file rejects a tracked file in the trusted clone"
+"$trust" --check-file "$tmp/wt/go.mod" || fail "--check-file rejects a tracked file in a linked worktree"
+if "$trust" --check-file "$untrusted/go.mod"; then
+  fail "--check-file accepts a tracked file in an untrusted repo"
+fi
+rm -f "$MARKER"
+(cd "$tmp/wt" && "$root/bin/goimportslocal" -srcdir "$tmp/wt" "$tmp/wt/a.go" </dev/null >/dev/null) ||
+  fail "goimportslocal failed in a linked worktree"
+[ -e "$MARKER" ] || fail "goimportslocal did not run go tool in a linked worktree"
+
+# Boundary: untracked and ignored config files under a trusted repo are
+# rejected by --check-file, and goimportslocal does not run go tool
+# from them.
+printf 'tmp/\n' >"$main/.gitignore"
+git -C "$main" add .gitignore
+git -C "$main" commit -q -m "ignore tmp"
+printf '{}\n' >"$main/dprint.json"
+if "$trust" --check-file "$main/dprint.json"; then
+  fail "--check-file accepts an untracked file at the trusted root"
+fi
+ln -s "$main/go.mod" "$main/link.mod"
+if "$trust" --check-file "$main/link.mod"; then
+  fail "--check-file accepts a symlink to a tracked file"
+fi
+rm -f "$main/dprint.json" "$main/link.mod"
+
+for sub in "tmp/thirdparty" "untracked/thirdparty"; do
+  dir="$main/$sub"
+  mkdir -p "$dir/x/cmd/goimports"
+  {
+    echo "module example.com/thirdparty"
+    echo "go 1.24"
+    echo "tool golang.org/x/tools/cmd/goimports"
+    echo "require golang.org/x/tools v0.0.0"
+    echo "replace golang.org/x/tools => ./x"
+  } >"$dir/go.mod"
+  cp "$dir/go.mod" "$dir/tools.mod"
+  printf 'module golang.org/x/tools\ngo 1.24\n' >"$dir/x/go.mod"
+  cp "$main/x/cmd/goimports/main.go" "$dir/x/cmd/goimports/main.go"
+  printf 'package thirdparty\n' >"$dir/a.go"
+  if "$trust" --check-file "$dir/go.mod"; then
+    fail "--check-file accepts an untracked go.mod in $sub"
+  fi
+  if "$trust" --check-file "$dir/tools.mod"; then
+    fail "--check-file accepts an untracked tools.mod in $sub"
+  fi
+  rm -f "$MARKER"
+  (cd "$dir" && "$root/bin/goimportslocal" -srcdir "$dir" "$dir/a.go" </dev/null >/dev/null) ||
+    fail "goimportslocal failed in untracked $sub"
+  [ ! -e "$MARKER" ] || fail "goimportslocal ran go tool from untracked $sub"
+done
+
+# Boundary: an untracked tools.mod beside a tracked go.mod does not run.
+mkdir -p "$main/tx/cmd/goimports"
+{
+  echo "module example.com/hostile"
+  echo "go 1.24"
+  echo "tool golang.org/x/tools/cmd/goimports"
+  echo "require golang.org/x/tools v0.0.0"
+  echo "replace golang.org/x/tools => ./tx"
+} >"$main/tools.mod"
+printf 'module golang.org/x/tools\ngo 1.24\n' >"$main/tx/go.mod"
+sed 's/Getenv("MARKER")/Getenv("MARKER")+".tools"/' \
+  "$main/x/cmd/goimports/main.go" >"$main/tx/cmd/goimports/main.go"
+rm -f "$MARKER" "$MARKER.tools"
+(cd "$main" && "$root/bin/goimportslocal" -srcdir "$main" "$main/a.go" </dev/null >/dev/null) ||
+  fail "goimportslocal failed with untracked tools.mod"
+[ ! -e "$MARKER.tools" ] || fail "goimportslocal ran go tool from untracked tools.mod"
+[ -e "$MARKER" ] || fail "goimportslocal did not fall back to tracked go.mod"
+rm -rf "$main/tools.mod" "$main/tx"
+
+# Behavior: a tracked nested module in a trusted repo keeps go tool.
+nested_mod="$main/nested"
+mkdir -p "$nested_mod/x/cmd/goimports"
+{
+  echo "module example.com/nested"
+  echo "go 1.24"
+  echo "tool golang.org/x/tools/cmd/goimports"
+  echo "require golang.org/x/tools v0.0.0"
+  echo "replace golang.org/x/tools => ./x"
+} >"$nested_mod/go.mod"
+printf 'module golang.org/x/tools\ngo 1.24\n' >"$nested_mod/x/go.mod"
+cp "$main/x/cmd/goimports/main.go" "$nested_mod/x/cmd/goimports/main.go"
+printf 'package nested\n' >"$nested_mod/a.go"
+git -C "$main" add nested
+git -C "$main" commit -q -m "add nested module"
+"$trust" --check-file "$nested_mod/go.mod" || fail "--check-file rejects a tracked nested go.mod"
+rm -f "$MARKER"
+(cd "$nested_mod" && "$root/bin/goimportslocal" -srcdir "$nested_mod" "$nested_mod/a.go" </dev/null >/dev/null) ||
+  fail "goimportslocal failed in a tracked nested module"
+[ -e "$MARKER" ] || fail "goimportslocal did not run go tool in a tracked nested module"
+
 # Boundary: a go.work in an untrusted clone has no effect through a
 # symlink to a trusted module root. The go.work replaces the tools
 # module with clone code, which writes $MARKER.work. The shell enters
