@@ -36,6 +36,16 @@ PG_VERSION="${PG_VERSION:-18}"
 # https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-GSSENCMODE
 export PGGSSENCMODE=disable
 
+# SSH agent
+# cli/ssh sets IdentityAgent for ssh, but tools such as `soc login` read
+# SSH_AUTH_SOCK directly. Point SSH_AUTH_SOCK at 1Password when its
+# socket exists.
+_op_ssh_sock="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+if [ -S "$_op_ssh_sock" ]; then
+  export SSH_AUTH_SOCK="$_op_ssh_sock"
+fi
+unset _op_ssh_sock
+
 # Binaries
 PATH="$HOME/go/bin:$PATH"                         # Go
 PATH="$BREW/bin:$PATH"                            # Homebrew
