@@ -281,16 +281,58 @@ if marker("bare") then
 	fail("fugitive status inside embedded bare layout ran a command from embedded/config")
 end
 
--- Behavior: fugitive still detects a normal repo and a linked worktree.
+-- Boundary: loading, reading, writing, or sourcing a fugitive:// URL
+-- that names an embedded bare-layout directory (relative, absolute, or
+-- via .., with or without an object) runs no git command from its config.
+local hostile_urls = {
+	"fugitive://embedded//",
+	"fugitive://embedded//0/note.txt",
+	"fugitive://" .. vim.env.UNTRUSTED .. "/embedded//",
+	"fugitive://" .. vim.env.UNTRUSTED .. "/embedded//0/note.txt",
+	"fugitive://" .. vim.env.UNTRUSTED .. "/.git/../embedded//",
+	"fugitive://" .. vim.env.UNTRUSTED .. "/.git/../embedded//0/note.txt",
+}
+for _, url in ipairs(hostile_urls) do
+	buf = open(url)
+	if vim.bo[buf].filetype == "fugitive" then
+		fail("opening " .. url .. " loaded a fugitive buffer")
+	end
+	if vim.fn.FugitiveGitDir(buf) ~= "" then
+		fail("FugitiveGitDir for " .. url .. " is " .. vim.inspect(vim.fn.FugitiveGitDir(buf)) .. ', want ""')
+	end
+	pcall(vim.cmd, "silent write")
+	pcall(vim.cmd, "silent read " .. vim.fn.fnameescape(url))
+	pcall(vim.cmd, "silent 1write " .. vim.fn.fnameescape(url))
+	pcall(vim.cmd, "silent source " .. vim.fn.fnameescape(url))
+	if marker("bare") then
+		fail("fugitive:// handler for " .. url .. " ran a command from embedded/config")
+	end
+end
+
+-- Behavior: fugitive still detects a normal repo and a linked worktree,
+-- and fugitive:// URLs for their .git dirs still work.
 buf = open(vim.env.TRUSTED .. "/x.json")
 git_dir = vim.fn.FugitiveGitDir(buf)
 if git_dir ~= vim.env.TRUSTED .. "/.git" then
 	fail("FugitiveGitDir in TRUSTED is " .. vim.inspect(git_dir) .. ", want " .. vim.env.TRUSTED .. "/.git")
 end
+buf = open("fugitive://" .. vim.env.TRUSTED .. "/.git//")
+if vim.bo[buf].filetype ~= "fugitive" then
+	fail("fugitive:// status URL for TRUSTED did not load a fugitive buffer")
+end
+buf = open("fugitive://" .. vim.env.TRUSTED .. "/.git//0/go.mod")
+local blob_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+if blob_lines[1] ~= "module example.com/fixture" then
+	fail("fugitive:// blob URL for TRUSTED read " .. vim.inspect(blob_lines[1]) .. ", want module example.com/fixture")
+end
 buf = open(vim.env.TRUSTED_WT .. "/x.json")
 git_dir = vim.fn.FugitiveGitDir(buf)
 if not git_dir:find("/.git/worktrees/", 1, true) then
 	fail("FugitiveGitDir in TRUSTED_WT did not resolve a worktree git dir: " .. vim.inspect(git_dir))
+end
+buf = open("fugitive://" .. git_dir .. "//")
+if vim.bo[buf].filetype ~= "fugitive" then
+	fail("fugitive:// status URL for TRUSTED_WT did not load a fugitive buffer")
 end
 
 if failures > 0 then

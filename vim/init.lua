@@ -100,10 +100,12 @@ require("lazy").setup({
 	{
 		"tpope/vim-fugitive",
 		config = function()
-			-- Remove fugitive's deprecated index handler and restrict
-			-- FugitiveIsGitDir to .git paths. Otherwise opening index or
-			-- running fugitive inside a tracked bare-layout directory passes
-			-- that directory to git --git-dir, bypassing safe.bareRepository.
+			-- Remove fugitive's deprecated index handler, restrict
+			-- FugitiveIsGitDir and FugitiveGitDir to canonical .git paths,
+			-- and gate the fugitive://* buffer handlers. Otherwise opening
+			-- index, loading a fugitive:// URL, or running fugitive inside
+			-- a tracked bare-layout directory passes that directory to
+			-- git --git-dir, bypassing safe.bareRepository.
 			vim.api.nvim_clear_autocmds({
 				group = "fugitive",
 				event = "BufReadCmd",
@@ -114,7 +116,10 @@ require("lazy").setup({
 					if !a:0 || type(a:1) !=# type('')
 						return !empty(call('FugitiveGitDir', a:000))
 					endif
-					let path = substitute(a:1, '[\/]$', '', '')
+					if empty(a:1)
+						return 0
+					endif
+					let path = substitute(simplify(resolve(fnamemodify(a:1, ':p'))), '[\/]\+$', '', '')
 					if path !~# '\%(^\|[\/]\)\.git\%([\/]\|$\)'
 						return 0
 					endif
@@ -123,6 +128,71 @@ require("lazy").setup({
 								\ isdirectory(path.'objects') && isdirectory(path.'refs') ||
 								\ getftype(path.'commondir') ==# 'file')
 				endfunction
+
+				function! FugitiveGitDir(...) abort
+					if v:version < 704
+						return ''
+					elseif !a:0 || type(a:1) == type(0) && a:1 < 0 || a:1 is# get(v:, 'true', -1)
+						if exists('g:fugitive_event')
+							return g:fugitive_event
+						endif
+						let dir = get(b:, 'git_dir', '')
+						if empty(dir) && (empty(bufname('')) && &filetype !=# 'netrw' || &buftype =~# '^\%(nofile\|acwrite\|quickfix\|terminal\|prompt\)$')
+							return FugitiveExtractGitDir(getcwd())
+						elseif (!exists('b:git_dir') || b:git_dir =~# '/$\|^fugitive:') && &buftype =~# '^\%(nowrite\)\=$'
+							let b:git_dir = FugitiveExtractGitDir(bufnr(''))
+							return b:git_dir
+						endif
+						return dir =~# '/$\|^fugitive:' ? '' : dir
+					elseif type(a:1) == type(0) && a:1 isnot# 0
+						if a:1 == bufnr('') && (!exists('b:git_dir') || b:git_dir =~# '/$\|^fugitive:') && &buftype =~# '^\%(nowrite\)\=$'
+							let b:git_dir = FugitiveExtractGitDir(a:1)
+						endif
+						let dir = getbufvar(a:1, 'git_dir')
+						return dir =~# '/$\|^fugitive:' ? '' : dir
+					elseif type(a:1) == type('')
+						let dir = substitute(exists('+shellslash') ? tr(a:1, '\', '/') : a:1, '/$', '', '')
+						return FugitiveIsGitDir(dir) ? dir : ''
+					elseif type(a:1) == type({})
+						let dir = get(a:1, 'fugitive_dir', get(a:1, 'git_dir', ''))
+						return FugitiveIsGitDir(dir) ? dir : ''
+					else
+						return ''
+					endif
+				endfunction
+
+				augroup fugitive
+					autocmd! BufReadCmd   fugitive://*
+					autocmd! BufWriteCmd  fugitive://*
+					autocmd! FileReadCmd  fugitive://*
+					autocmd! FileWriteCmd fugitive://*
+					autocmd BufReadCmd   fugitive://* nested
+								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\   exe fugitive#BufReadCmd() |
+								\   if &path =~# '^\.\%(,\|$\)' |
+								\     let &l:path = substitute(&path, '^\.,\=', '', '') |
+								\   endif |
+								\ endif
+					autocmd BufWriteCmd  fugitive://* nested
+								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\   exe fugitive#BufWriteCmd() |
+								\ endif
+					autocmd FileReadCmd  fugitive://* nested
+								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\   exe fugitive#FileReadCmd() |
+								\ endif
+					autocmd FileWriteCmd fugitive://* nested
+								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\   exe fugitive#FileWriteCmd() |
+								\ endif
+					if exists('##SourceCmd')
+						autocmd! SourceCmd fugitive://*
+						autocmd SourceCmd fugitive://* nested
+									\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+									\   exe fugitive#SourceCmd() |
+									\ endif
+					endif
+				augroup END
 			]])
 		end,
 	},
