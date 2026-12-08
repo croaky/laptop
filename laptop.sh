@@ -10,7 +10,7 @@
 # - language servers (Bash, Go, HTML, Lua, TypeScript)
 # - macOS settings (hot corners off, click wallpaper to reveal desktop off,
 #   window shortcuts)
-# - CLIs (awscli, bat, fd, fzf, gh, git, op, openssh, rg, tree, ubi)
+# - CLIs (awscli, bat, fd, fzf, gh, git, op, openssh, rg, tree, ubi, warp)
 # - my commands (browse, calc, mdembed, procman, tun)
 # - databases (Postgres dev and test clusters)
 # - local host names (`bin/hostctl` edits /etc/hosts)
@@ -140,6 +140,7 @@ cask "1password"
 cask "1password-cli"
 cask "ghostty@tip"
 cask "warp"
+cask "warp-agent-cli"
 
 brew "awscli"
 brew "bash"
