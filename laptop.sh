@@ -10,7 +10,7 @@
 # - language servers (Bash, Go, HTML, Lua, TypeScript)
 # - macOS settings (hot corners off, click wallpaper to reveal desktop off,
 #   window shortcuts)
-# - CLIs (awscli, bat, cb, fd, fzf, gh, git, op, openssh, rg, tree, ubi)
+# - CLIs (awscli, bat, fd, fzf, gh, git, op, openssh, rg, tree, ubi)
 # - my commands (browse, calc, mdembed, procman, tun)
 # - databases (Postgres dev and test clusters)
 # - local host names (`bin/hostctl` edits /etc/hosts)
@@ -131,7 +131,6 @@ PG_VERSION="${PG_VERSION:-18}"
 brew analytics off
 brew update-reset
 brew bundle --file=- <<EOF
-tap "CrunchyData/brew", trusted: true
 tap "ubicloud/cli", trusted: true
 
 cask "1password"
@@ -146,7 +145,6 @@ brew "awscli"
 brew "bash"
 brew "bash-completion@2"
 brew "bat"
-brew "CrunchyData/brew/cb"
 brew "fd"
 brew "flock"
 brew "fzf"
@@ -158,11 +156,11 @@ brew "neovim"
 brew "openssh" # post-quantum SSH: https://dancroak.com/unix/ssh#post-quantum
 brew "postgresql@$PG_VERSION"
 brew "ripgrep"
-brew "rsync" # macOS ships rsync 2.6.9; the deploy needs a current one
+brew "rsync"
 brew "rust" # cargo/rustc for ~/src/warp
 brew "shellcheck"
 brew "shfmt"
-brew "superhtml" # HTML language server and formatter
+brew "superhtml"
 brew "tree"
 brew "tree-sitter-cli" # parser compiler for nvim-treesitter
 brew "ubicloud/cli/ubi"
@@ -440,11 +438,11 @@ start_postgres_cluster 5433 \
 # The Go module proxy caches that answer, so through the proxy a run
 # soon after a merge installs the previous build. The checksum
 # database still verifies each download.
-GOPROXY=direct go install github.com/croaky/browse@main         # headless browser screenshots
-GOPROXY=direct go install github.com/croaky/calc@main           # calculator
-GOPROXY=direct go install github.com/croaky/mdembed@main        # embed code files in Markdown
-GOPROXY=direct go install github.com/croaky/procman@main        # run a Procfile.dev
-GOPROXY=direct go install github.com/croaky/tun/cmd/tun@main    # tunnel a local server
+GOPROXY=direct go install github.com/croaky/browse@main      # headless browser screenshots
+GOPROXY=direct go install github.com/croaky/calc@main        # calculator
+GOPROXY=direct go install github.com/croaky/mdembed@main     # embed code files in Markdown
+GOPROXY=direct go install github.com/croaky/procman@main     # run a Procfile.dev
+GOPROXY=direct go install github.com/croaky/tun/cmd/tun@main # tunnel a local server
 
 # Local host names for dev servers (blog.localhost and others), and a
 # filtered list of ad and tracker names to block. bin/hostctl explains
