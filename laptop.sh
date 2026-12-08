@@ -158,6 +158,7 @@ brew "neovim"
 brew "openssh" # post-quantum SSH: https://dancroak.com/unix/ssh#post-quantum
 brew "postgresql@$PG_VERSION"
 brew "ripgrep"
+brew "rsync" # macOS ships rsync 2.6.9; the deploy needs a current one
 brew "rust" # cargo/rustc for ~/warp
 brew "shellcheck"
 brew "shfmt"
