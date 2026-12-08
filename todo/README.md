@@ -12,7 +12,7 @@ boundaries, and accepted risks. Judge each finding against it.
 
 A structural change does not close a finding by association. Close a
 finding only when its fix criteria are met in source and the workstation
-runs the new code: a `git pull` in `~/laptop`, a new shell, a restarted
+runs the new code: a `git pull` in `~/src/laptop`, a new shell, a restarted
 Neovim, and a new run of `laptop.sh` where the fix is in that script.
 
 ## Order

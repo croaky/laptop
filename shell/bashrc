@@ -51,7 +51,7 @@ PATH="$HOME/go/bin:$PATH"                         # Go
 PATH="$BREW/bin:$PATH"                            # Homebrew
 PATH="$BREW/opt/postgresql@$PG_VERSION/bin:$PATH" # Postgres
 PATH="$HOME/.local/bin:$PATH"                     # XDG
-PATH="$HOME/laptop/bin:$PATH"                     # ~/laptop
+PATH="$HOME/src/laptop/bin:$PATH"                 # ~/src/laptop
 
 # _absolute_path prints PATH with only its absolute directories. A
 # relative entry, such as ./bin, or an empty entry, which means the
