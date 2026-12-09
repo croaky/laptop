@@ -44,6 +44,8 @@ fi
   install -d -m 700 "$HOME/.ssh"
   chmod 700 "$HOME/.ssh"
   ln -sf "$LINK_DIR/cli/ssh" "$HOME/.ssh/config"
+  mkdir -p "$HOME/.warp_cli"
+  ln -sf "$LINK_DIR/cli/warp.toml" "$HOME/.warp_cli/settings.toml"
 
   # Git
   ln -sf "$LINK_DIR/git/gitconfig" "$HOME/.gitconfig"
