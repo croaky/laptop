@@ -70,6 +70,8 @@ fi
   # Terminals
   mkdir -p "$HOME/.config/ghostty"
   ln -sf "$LINK_DIR/term/ghostty" "$HOME/.config/ghostty/config"
+  mkdir -p "$HOME/.config/rex"
+  ln -sf "$LINK_DIR/term/rex.lua" "$HOME/.config/rex/init.lua"
   mkdir -p "$HOME/.warp/themes"
   ln -sf "$LINK_DIR/term/warp.yml" "$HOME/.warp/themes/catppuccin_frappe.yml"
 

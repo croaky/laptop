@@ -1,0 +1,259 @@
+#!/bin/bash
+#
+# Display one or more images in a terminal with Kitty graphics.
+#
+# rex-img-view path/to/one.png [path/to/two.png ...]
+
+set -euo pipefail
+
+if [ "$#" -lt 1 ]; then
+  printf 'usage: rex-img-view <image> [image...]\n' >&2
+  exit 2
+fi
+
+files=("$@")
+count=${#files[@]}
+index=0
+
+tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/rex-img-view.XXXXXX")
+cleanup() {
+  printf '\033_Ga=d,d=A,q=2\033\134'
+  printf '\033[?25h'
+  rm -rf "$tmpdir"
+}
+trap cleanup EXIT
+
+png_for() {
+  local src="$1"
+  local lower
+  lower=$(printf '%s' "$src" | tr '[:upper:]' '[:lower:]')
+  case "$lower" in
+  *.png)
+    printf '%s' "$src"
+    ;;
+  *)
+    local out="$tmpdir/$index.png"
+    if [ ! -f "$out" ]; then
+      sips -s format png "$src" --out "$out" >/dev/null 2>&1
+    fi
+    printf '%s' "$out"
+    ;;
+  esac
+}
+
+img_w=""
+img_h=""
+read_dims() {
+  local png="$1"
+  local dims
+  img_w=""
+  img_h=""
+  if command -v sips >/dev/null 2>&1; then
+    dims=$(sips -g pixelWidth -g pixelHeight "$png" 2>/dev/null || true)
+    img_w=$(printf '%s\n' "$dims" | awk '/pixelWidth:/ { print $2 }')
+    img_h=$(printf '%s\n' "$dims" | awk '/pixelHeight:/ { print $2 }')
+  fi
+}
+
+render_kitty() {
+  local png="$1"
+  local fit="$2"
+  local first=1
+  local prev=""
+  local have_prev=0
+  local chunk
+
+  while IFS= read -r chunk || [ -n "$chunk" ]; do
+    if [ "$have_prev" -eq 1 ]; then
+      if [ "$first" -eq 1 ]; then
+        printf '\033_Ga=T,f=100,q=2,C=1,%s,m=1;%s\033\134' "$fit" "$prev"
+        first=0
+      else
+        printf '\033_Gm=1;%s\033\134' "$prev"
+      fi
+    fi
+    prev="$chunk"
+    have_prev=1
+  done < <(base64 <"$png" | tr -d '\r\n' | fold -w 4096)
+
+  if [ "$have_prev" -eq 1 ]; then
+    if [ "$first" -eq 1 ]; then
+      printf '\033_Ga=T,f=100,q=2,C=1,%s,m=0;%s\033\134' "$fit" "$prev"
+    else
+      printf '\033_Gm=0;%s\033\134' "$prev"
+    fi
+  fi
+}
+
+status_note=""
+
+draw() {
+  local file="${files[$index]}"
+  local display_path="$file"
+  local size cols rows avail_rows png fit draw_cols draw_rows pad_col pad_row
+  local dims_label="" nav_hint="" note_label=""
+
+  if [ -n "${HOME:-}" ]; then
+    case "$display_path" in
+    "$HOME"/*)
+      display_path="~${display_path#"$HOME"}"
+      ;;
+    esac
+  fi
+
+  size=$(stty size </dev/tty 2>/dev/null || true)
+  if [ -n "$size" ]; then
+    rows=${size%% *}
+    cols=${size##* }
+  else
+    cols=$(tput cols 2>/dev/null || printf '80')
+    rows=$(tput lines 2>/dev/null || printf '24')
+  fi
+  avail_rows=$((rows - 3))
+  if [ "$avail_rows" -lt 1 ]; then
+    avail_rows=1
+  fi
+
+  if [ "$count" -gt 1 ]; then
+    nav_hint="left/right move · "
+  fi
+  if [ -n "$status_note" ]; then
+    note_label="  [$status_note]"
+    status_note=""
+  fi
+
+  printf '\033[?2026h'
+  printf '\033_Ga=d,d=A,q=2\033\134'
+  printf '\033[2J\033[H\033[?25l'
+
+  if [ ! -r "$file" ]; then
+    printf '\033[1m[%d/%d]\033[0m %s   \033[2m(%sc copy · o Preview · q close)\033[0m\n\n' \
+      "$((index + 1))" "$count" "$display_path" "$nav_hint"
+    printf 'Cannot read %s\n' "$file"
+    printf '\033[?2026l'
+    return
+  fi
+
+  png=$(png_for "$file")
+  read_dims "$png"
+
+  if [ -n "${img_w:-}" ] && [ -n "${img_h:-}" ] && [ "$img_w" -gt 0 ] && [ "$img_h" -gt 0 ]; then
+    dims_label=" (${img_w}x${img_h})"
+    # Terminal cells are roughly twice as tall as they are wide.
+    if [ $((img_w * avail_rows * 2)) -gt $((img_h * cols)) ]; then
+      fit="c=$cols"
+      draw_cols=$cols
+      draw_rows=$(((img_h * cols + img_w * 2 - 1) / (img_w * 2)))
+      if [ "$draw_rows" -gt "$avail_rows" ]; then
+        draw_rows=$avail_rows
+      fi
+    else
+      fit="r=$avail_rows"
+      draw_rows=$avail_rows
+      draw_cols=$(((img_w * avail_rows * 2 + img_h - 1) / img_h))
+      if [ "$draw_cols" -gt "$cols" ]; then
+        draw_cols=$cols
+      fi
+    fi
+  else
+    fit="r=$avail_rows"
+    draw_cols=$cols
+    draw_rows=$avail_rows
+  fi
+
+  printf '\033[1m[%d/%d]\033[0m %s%s   \033[2m(%sc copy · o Preview · q close)\033[0m%s' \
+    "$((index + 1))" "$count" "$display_path" "$dims_label" "$nav_hint" "$note_label"
+
+  pad_col=$(((cols - draw_cols) / 2 + 1))
+  pad_row=$(((avail_rows - draw_rows) / 2 + 3))
+  if [ "$pad_col" -lt 1 ]; then
+    pad_col=1
+  fi
+  if [ "$pad_row" -lt 3 ]; then
+    pad_row=3
+  fi
+  printf '\033[%d;%dH' "$pad_row" "$pad_col"
+  render_kitty "$png" "$fit"
+  printf '\033[?2026l'
+}
+
+step_next() {
+  if [ "$count" -le 1 ]; then
+    return
+  fi
+  index=$(((index + 1) % count))
+  draw
+}
+
+step_prev() {
+  if [ "$count" -le 1 ]; then
+    return
+  fi
+  index=$(((index - 1 + count) % count))
+  draw
+}
+
+resized=0
+trap 'resized=1' WINCH
+
+esc_timeout="1"
+if [ "${BASH_VERSINFO[0]:-3}" -ge 4 ]; then
+  esc_timeout="0.05"
+fi
+
+# Give the terminal a moment to apply the floating layer's initial size.
+sleep 0.05
+draw
+
+while true; do
+  if [ "$resized" -eq 1 ]; then
+    resized=0
+    draw
+  fi
+
+  if ! IFS= read -rsn1 key; then
+    if [ "$resized" -eq 1 ]; then
+      continue
+    fi
+    break
+  fi
+
+  if [ "$key" = $'\x1b' ]; then
+    if IFS= read -rsn2 -t "$esc_timeout" seq; then
+      case "$seq" in
+      '[C')
+        step_next
+        ;;
+      '[D')
+        step_prev
+        ;;
+      esac
+    else
+      break
+    fi
+  else
+    case "$key" in
+    l | n | ' ')
+      step_next
+      ;;
+    h | p)
+      step_prev
+      ;;
+    c)
+      if command -v pbcopy >/dev/null 2>&1; then
+        printf '%s' "${files[$index]}" | pbcopy
+        status_note="copied path"
+        draw
+      fi
+      ;;
+    o)
+      if command -v open >/dev/null 2>&1; then
+        open "${files[$index]}"
+      fi
+      ;;
+    q | '')
+      break
+      ;;
+    esac
+  fi
+done
