@@ -18,6 +18,15 @@ block_id=${3:-}
 export PATH="/opt/homebrew/bin:$PATH"
 
 script_dir=$(cd "$(dirname "$0")" && pwd -P)
+git_trust="$script_dir/git-trust"
+if [ ! -x "$git_trust" ]; then
+  git_trust="git-trust"
+fi
+if ! "$git_trust" --check "$repo"; then
+  printf "rex-review: untrusted repository: %s (run 'git trust' first)\n" "$repo" >&2
+  exit 1
+fi
+
 review_lua="$script_dir/../term/rex_review.lua"
 if [ ! -f "$review_lua" ]; then
   review_lua="$HOME/src/laptop/term/rex_review.lua"

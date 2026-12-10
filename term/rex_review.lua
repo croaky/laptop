@@ -27,6 +27,11 @@ local function run_cmd(argv)
 	return out.code, out.stdout or "", out.stderr or ""
 end
 
+local function is_trusted()
+	local out = vim.system({ "git", "-C", "/", "trust", "--check", repo }, { cwd = "/", text = true }):wait()
+	return out.code == 0
+end
+
 local function git_lines(args)
 	local argv = { "git", "--no-pager" }
 	for _, a in ipairs(args) do
@@ -121,18 +126,29 @@ end
 
 local function refresh()
 	local pos = vim.api.nvim_win_get_cursor(0)
-	local lines = build_diff()
-	if #lines == 0 then
-		local label = mode == "uncommitted" and "uncommitted" or "branch"
+	local lines
+	if not is_trusted() then
 		lines = {
-			"No " .. label .. " changes.",
+			"Repository is not trusted.",
 			"",
-			"Press m to toggle mode, r to refresh, or q to close.",
+			"Run 'git trust' in " .. repo .. " to review changes, then press r.",
 		}
 		line_map = {}
 		file_count = 0
 	else
-		index_diff(lines)
+		lines = build_diff()
+		if #lines == 0 then
+			local label = mode == "uncommitted" and "uncommitted" or "branch"
+			lines = {
+				"No " .. label .. " changes.",
+				"",
+				"Press m to toggle mode, r to refresh, or q to close.",
+			}
+			line_map = {}
+			file_count = 0
+		else
+			index_diff(lines)
+		end
 	end
 
 	vim.bo[buf].modifiable = true

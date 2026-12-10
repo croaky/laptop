@@ -132,14 +132,22 @@ local function footer_cwds(block_id, home)
 	return cwds
 end
 
+local function is_trusted_dir(dir)
+	local tool = repo_tool_path("GIT_TRUST_BIN", "git-trust")
+	local res = rex.exec({ tool, "--check", dir })
+	return res ~= nil and res.ok == true
+end
+
 local function git_repo_root(cwds)
 	for _, cwd in ipairs(cwds) do
-		local res = rex.exec({ "/opt/homebrew/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
-		if not res then
-			res = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
-		end
-		if res and res.ok and res.stdout ~= "" then
-			return (res.stdout:gsub("%s+$", ""))
+		if is_trusted_dir(cwd) then
+			local res = rex.exec({ "/opt/homebrew/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+			if not res then
+				res = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
+			end
+			if res and res.ok and res.stdout ~= "" then
+				return (res.stdout:gsub("%s+$", ""))
+			end
 		end
 	end
 	return nil
@@ -325,13 +333,13 @@ rex.action({
 	keywords = "git diff review nvim code",
 	run = function(ctx)
 		local home = os.getenv("HOME") or ""
-		local cwds = footer_cwds(ctx.block_id, home)
-		for _, cwd in ipairs(candidate_cwds(ctx.block_id)) do
+		local cwds = candidate_cwds(ctx.block_id)
+		for _, cwd in ipairs(footer_cwds(ctx.block_id, home)) do
 			table.insert(cwds, cwd)
 		end
 		local repo = git_repo_root(cwds)
 		if not repo then
-			error("No git repository found for this pane.")
+			error("No trusted git repository found for this pane. Run 'git trust' first.")
 		end
 
 		local cmd = {
