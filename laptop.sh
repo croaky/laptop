@@ -146,7 +146,8 @@ tap "ubicloud/cli", trusted: true
 cask "1password"
 # The 1Password app unlocks op with Touch ID only when op is in
 # /opt/homebrew/bin or /usr/local/bin, so op is a cask, not a
-# downloaded binary in ~/.local/bin.
+# downloaded binary in ~/.local/bin. Rex also needs a manual macOS
+# Files & Folders switch: https://dancroak.com/cmd/laptop#1password-cli
 cask "1password-cli"
 cask "ghostty@tip"
 cask "warp"
