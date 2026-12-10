@@ -144,8 +144,8 @@ loaded3=$(run_soc_shell)
 calls3=$(wc -l <"$soc_calls" | tr -d ' ')
 [ "$calls3" = "2" ] || fail "updating soc did not rebuild cache ($calls3)"
 
-# Behavior: warp renames a default Rex tab to the directory name, keeps
-# a custom label, and skips rex outside Rex.
+# Behavior: warp passes --auto-approve, renames a default Rex tab to
+# the directory name, keeps a custom label, and skips rex outside Rex.
 rex_stub="$tmp/rex-bin"
 rex_log="$tmp/rex-log"
 warp_log="$tmp/warp-log"
@@ -182,7 +182,7 @@ rex_calls=$(cat "$rex_log" 2>/dev/null || true)
 warp_args=$(cat "$warp_log" 2>/dev/null || true)
 [ "$rex_calls" = "$(printf 'window inspect\nwindow rename -- project')" ] ||
   fail "default Rex tab rename mismatch: $rex_calls"
-[ "$warp_args" = "--resume abc" ] || fail "warp args mismatch: $warp_args"
+[ "$warp_args" = "--auto-approve --resume abc" ] || fail "warp args mismatch: $warp_args"
 
 run_warp_in_dir "$tmp/home" "rex" "block:1" "Window deadbeef"
 rex_calls=$(cat "$rex_log" 2>/dev/null || true)
@@ -195,7 +195,8 @@ rex_calls=$(cat "$rex_log" 2>/dev/null || true)
 
 run_warp_in_dir "$project" "" "" "Window 035f1ab3"
 [ ! -e "$rex_log" ] || fail "warp called rex outside Rex"
-[ -e "$warp_log" ] || fail "warp did not run outside Rex"
+warp_args=$(cat "$warp_log" 2>/dev/null || true)
+[ "$warp_args" = "--auto-approve" ] || fail "warp outside Rex args mismatch: $warp_args"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "ok bashrc_test"

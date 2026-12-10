@@ -204,6 +204,7 @@ co() {
 # Name a default Rex tab after the current directory before warp starts.
 # warp-tui-stable sets no terminal title, so an unnamed tab shows the
 # binary name and full path. Keep any custom label already on the tab.
+# Start new conversations with auto-approve on.
 warp() {
   if [[ ${TERM_PROGRAM-} == "rex" && -n ${REX_BLOCK-} ]] && type -P rex >/dev/null 2>&1; then
     local line dir label=''
@@ -223,7 +224,7 @@ warp() {
       rex window rename -- "$dir" >/dev/null 2>&1 || true
     fi
   fi
-  command warp "$@"
+  command warp --auto-approve "$@"
 }
 
 # Tailscale (CLI ships inside the macOS app bundle; symlinking it breaks
