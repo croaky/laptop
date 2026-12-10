@@ -144,5 +144,58 @@ loaded3=$(run_soc_shell)
 calls3=$(wc -l <"$soc_calls" | tr -d ' ')
 [ "$calls3" = "2" ] || fail "updating soc did not rebuild cache ($calls3)"
 
+# Behavior: warp renames a default Rex tab to the directory name, keeps
+# a custom label, and skips rex outside Rex.
+rex_stub="$tmp/rex-bin"
+rex_log="$tmp/rex-log"
+warp_log="$tmp/warp-log"
+mkdir -p "$rex_stub"
+cat >"$rex_stub/rex" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$rex_log"
+if [ "\$1" = "window" ] && [ "\$2" = "inspect" ]; then
+  printf 'window: window:01\nlabel: %s\n' "\${FAKE_REX_LABEL}"
+fi
+EOF
+cat >"$rex_stub/warp" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$warp_log"
+EOF
+chmod +x "$rex_stub/rex" "$rex_stub/warp"
+
+run_warp_in_dir() {
+  local dir=$1 term_program=$2 rex_block=$3 label=$4
+  shift 4
+  rm -f "$rex_log" "$warp_log"
+  (cd "$dir" && HOME="$tmp/home" TERM_PROGRAM="$term_program" REX_BLOCK="$rex_block" \
+    FAKE_REX_LABEL="$label" \
+    "$bash" --norc --noprofile -i -c '
+      source "$1"
+      PATH="$2:$PATH"
+      shift 2
+      warp "$@"
+    ' _ "$root/shell/bashrc" "$rex_stub" "$@" 2>/dev/null)
+}
+
+run_warp_in_dir "$project" "rex" "block:1" "Window 035f1ab3" --resume abc
+rex_calls=$(cat "$rex_log" 2>/dev/null || true)
+warp_args=$(cat "$warp_log" 2>/dev/null || true)
+[ "$rex_calls" = "$(printf 'window inspect\nwindow rename -- project')" ] ||
+  fail "default Rex tab rename mismatch: $rex_calls"
+[ "$warp_args" = "--resume abc" ] || fail "warp args mismatch: $warp_args"
+
+run_warp_in_dir "$tmp/home" "rex" "block:1" "Window deadbeef"
+rex_calls=$(cat "$rex_log" 2>/dev/null || true)
+[ "$rex_calls" = "$(printf 'window inspect\nwindow rename -- ~')" ] ||
+  fail "home Rex tab rename mismatch: $rex_calls"
+
+run_warp_in_dir "$project" "rex" "block:1" "bulk email"
+rex_calls=$(cat "$rex_log" 2>/dev/null || true)
+[ "$rex_calls" = "window inspect" ] || fail "custom Rex tab label changed: $rex_calls"
+
+run_warp_in_dir "$project" "" "" "Window 035f1ab3"
+[ ! -e "$rex_log" ] || fail "warp called rex outside Rex"
+[ -e "$warp_log" ] || fail "warp did not run outside Rex"
+
 [ "$failures" -eq 0 ] || exit 1
 echo "ok bashrc_test"

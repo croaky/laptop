@@ -200,6 +200,32 @@ co() {
   cd "$dir" || return
 }
 
+# Rex
+# Name a default Rex tab after the current directory before warp starts.
+# warp-tui-stable sets no terminal title, so an unnamed tab shows the
+# binary name and full path. Keep any custom label already on the tab.
+warp() {
+  if [[ ${TERM_PROGRAM-} == "rex" && -n ${REX_BLOCK-} ]] && type -P rex >/dev/null 2>&1; then
+    local line dir label=''
+    while IFS= read -r line; do
+      if [[ $line == "label: "* ]]; then
+        label=${line#label: }
+        break
+      fi
+    done < <(rex window inspect 2>/dev/null)
+    if [[ $label =~ ^Window\ [0-9a-fA-F]+$ ]]; then
+      if [[ $PWD == "$HOME" ]]; then
+        dir="~"
+      else
+        dir=${PWD##*/}
+        dir=${dir:-/}
+      fi
+      rex window rename -- "$dir" >/dev/null 2>&1 || true
+    fi
+  fi
+  command warp "$@"
+}
+
 # Tailscale (CLI ships inside the macOS app bundle; symlinking it breaks
 # the app's bundle-identifier check, so alias the full path instead)
 TAILSCALE="/Applications/Tailscale.app/Contents/MacOS/Tailscale"

@@ -36,6 +36,7 @@ fi
 (
   # Agents
   mkdir -p "$HOME/.agents"
+  ln -sf "$LINK_DIR/agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
   # -n replaces the symlink itself rather than nesting a link inside it.
   ln -sfn "$LINK_DIR/agents/skills" "$HOME/.agents/skills"
 
