@@ -34,6 +34,11 @@ fi
 
 # Symlinks
 (
+  # Agents
+  mkdir -p "$HOME/.agents"
+  # -n replaces the symlink itself rather than nesting a link inside it.
+  ln -sfn "$LINK_DIR/agents/skills" "$HOME/.agents/skills"
+
   # CLI
   mkdir -p "$HOME/.config/bat/themes"
   ln -sf "$LINK_DIR/cli/bat.xml" "$HOME/.config/bat/themes/CatppuccinFrappe.tmTheme"

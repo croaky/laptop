@@ -94,8 +94,8 @@ change. Explain any proposed exception and wait for a decision.
 - Subject: `scope: imperative summary`, at most 72 characters, lowercase
   except proper nouns, no trailing period.
 - The scope is what the change acts on: `install:` for `laptop.sh`,
-  `shell:`, `vim:`, `git:`, `cli:`, `postgres:`, `term:`, `bin:`. Not
-  `laptop:` or `lap:`, because every commit here is laptop.
+  `agents:`, `shell:`, `vim:`, `git:`, `cli:`, `postgres:`, `term:`,
+  `bin:`. Not `laptop:` or `lap:`, because every commit here is laptop.
 - Each repo also uses these scopes: `security:` for a fix to a security
   finding, `deps:` for a dependency or the Go version, `doc:` for the
   docs, `todo:` for a plan, and `ci:` for the Checkfile and its checks.
