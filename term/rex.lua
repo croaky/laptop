@@ -18,18 +18,30 @@ local function file_exists(path)
 	return true
 end
 
+local function dir_exists(path)
+	local res = rex.exec({ "/bin/test", "-d", path })
+	return res ~= nil and res.ok == true
+end
+
 local function dir_name(path)
 	return path:match("^(.*)/[^/]+$")
 end
 
-local function viewer_path()
-	local override = os.getenv("REX_IMG_VIEW")
+local function add_unique(list, seen, value)
+	if value and value ~= "" and not seen[value] then
+		seen[value] = true
+		table.insert(list, value)
+	end
+end
+
+local function repo_tool_path(env_var, name)
+	local override = os.getenv(env_var)
 	if override and override ~= "" and file_exists(override) then
 		return override
 	end
 
 	local home = os.getenv("HOME") or ""
-	local canonical = home .. "/src/laptop/bin/rex-img-view"
+	local canonical = home .. "/src/laptop/bin/" .. name
 	if file_exists(canonical) then
 		return canonical
 	end
@@ -50,14 +62,87 @@ local function viewer_path()
 		local term_dir = dir_name(target)
 		local repo_dir = term_dir and dir_name(term_dir)
 		if repo_dir then
-			local sibling = repo_dir .. "/bin/rex-img-view"
+			local sibling = repo_dir .. "/bin/" .. name
 			if file_exists(sibling) then
 				return sibling
 			end
 		end
 	end
 
-	return "rex-img-view"
+	return name
+end
+
+local function resolve_footer_dir(token, home)
+	if not token or token == "" then
+		return nil
+	end
+	if token:sub(1, 2) == "~/" and home ~= "" then
+		local full = home .. token:sub(2)
+		if dir_exists(full) then
+			return full
+		end
+	elseif token:sub(1, 1) == "/" then
+		if dir_exists(token) then
+			return token
+		end
+	end
+	-- Warp CLI shortens long paths in its footer as ~/…/<leaf>.
+	local leaf = token:match("…/([^/%s]+)$")
+	if leaf and home ~= "" then
+		local res = rex.exec({
+			"/bin/sh",
+			"-c",
+			'for d in "$1"/work/*/"$2" "$1"/src/"$2"; do [ -d "$d" ] && printf "%s\\n" "$d" && break; done',
+			"_",
+			home,
+			leaf,
+		})
+		if res and res.ok and res.stdout ~= "" then
+			return (res.stdout:gsub("%s+$", ""))
+		end
+	end
+	return nil
+end
+
+local function footer_cwds(block_id, home)
+	local cwds = {}
+	local seen = {}
+	local ok, screen = pcall(rex.block.call, "com.superlogical.terminal", "format", {
+		block_id = block_id,
+		format = "text",
+		unwrap = true,
+		trim = true,
+	})
+	if not ok or type(screen) ~= "table" or type(screen.content) ~= "string" then
+		return cwds
+	end
+
+	local lines = {}
+	for line in (screen.content .. "\n"):gmatch("([^\n]*)\n") do
+		table.insert(lines, line)
+	end
+	for i = #lines, math.max(1, #lines - 4), -1 do
+		for token in lines[i]:gmatch("[^%s]+") do
+			local dir = resolve_footer_dir(token, home)
+			if dir then
+				add_unique(cwds, seen, dir)
+			end
+		end
+	end
+	return cwds
+end
+
+local function git_repo_root(cwds)
+	for _, cwd in ipairs(cwds) do
+		local res = rex.exec({ "/opt/homebrew/bin/git", "-C", cwd, "rev-parse", "--show-toplevel" })
+		if not res then
+			res = rex.exec({ "git", "-C", cwd, "rev-parse", "--show-toplevel" })
+		end
+		if res and res.ok and res.stdout ~= "" then
+			return (res.stdout:gsub("%s+$", ""))
+		end
+	end
+	return nil
 end
 
 local function strip_file_url(s)
@@ -72,13 +157,6 @@ local function strip_file_url(s)
 	return (path:gsub("%%(%x%x)", function(hex)
 		return string.char(tonumber(hex, 16))
 	end))
-end
-
-local function add_unique(list, seen, value)
-	if value and value ~= "" and not seen[value] then
-		seen[value] = true
-		table.insert(list, value)
-	end
 end
 
 local function candidate_cwds(block_id)
@@ -215,7 +293,7 @@ rex.action({
 			return
 		end
 
-		local cmd = { viewer_path() }
+		local cmd = { repo_tool_path("REX_IMG_VIEW", "rex-img-view") }
 		for _, path in ipairs(images) do
 			table.insert(cmd, path)
 		end
@@ -240,4 +318,52 @@ rex.action({
 	end,
 })
 
+rex.action({
+	name = "code_review",
+	title = "Code Review Split",
+	description = "Open a Neovim diff review split beside the current pane.",
+	keywords = "git diff review nvim code",
+	run = function(ctx)
+		local home = os.getenv("HOME") or ""
+		local cwds = footer_cwds(ctx.block_id, home)
+		for _, cwd in ipairs(candidate_cwds(ctx.block_id)) do
+			table.insert(cwds, cwd)
+		end
+		local repo = git_repo_root(cwds)
+		if not repo then
+			error("No git repository found for this pane.")
+		end
+
+		local cmd = {
+			repo_tool_path("REX_REVIEW_BIN", "rex-review"),
+			repo,
+			ctx.session_id or "",
+			ctx.block_id or "",
+		}
+
+		local res, err = rex.session.new_split({
+			session_id = ctx.session_id,
+			anchor_id = ctx.block_id,
+			direction = "horizontal",
+			side = "after",
+			ratio = 0.5,
+			focus = true,
+			layout = rex.layout.block({
+				flavor = "com.superlogical.terminal.shell",
+				label = "Review",
+				options = {
+					shell = "none",
+					cwd = repo,
+					command = cmd,
+				},
+			}),
+		})
+		if not res then
+			error(err)
+		end
+		return res
+	end,
+})
+
 rex.bind("cmd+shift+i", "preview_images")
+rex.bind("cmd+shift+g", "code_review")

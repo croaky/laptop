@@ -1,0 +1,31 @@
+#!/bin/bash
+#
+# Open a Neovim code review split for a git repository inside Rex.
+#
+# rex-review <repo_dir> [session_id] [block_id]
+
+set -euo pipefail
+
+if [ "$#" -lt 1 ]; then
+  printf 'usage: rex-review <repo_dir> [session_id] [block_id]\n' >&2
+  exit 2
+fi
+
+repo=$1
+session_id=${2:-}
+block_id=${3:-}
+
+export PATH="/opt/homebrew/bin:$PATH"
+
+script_dir=$(cd "$(dirname "$0")" && pwd -P)
+review_lua="$script_dir/../term/rex_review.lua"
+if [ ! -f "$review_lua" ]; then
+  review_lua="$HOME/src/laptop/term/rex_review.lua"
+fi
+
+export REX_REVIEW_REPO="$repo"
+export REX_REVIEW_SESSION="$session_id"
+export REX_REVIEW_BLOCK="$block_id"
+
+cd "$repo"
+exec nvim -S "$review_lua"
