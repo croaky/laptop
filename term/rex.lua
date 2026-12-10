@@ -153,6 +153,10 @@ local function git_repo_root(cwds)
 	return nil
 end
 
+local function has_control_bytes(s)
+	return s:find("[%z\001-\031\127-\159]") ~= nil
+end
+
 local function strip_file_url(s)
 	if s:sub(1, 7) ~= "file://" then
 		return s
@@ -162,9 +166,13 @@ local function strip_file_url(s)
 	if not path then
 		return s
 	end
-	return (path:gsub("%%(%x%x)", function(hex)
+	local decoded = path:gsub("%%(%x%x)", function(hex)
 		return string.char(tonumber(hex, 16))
-	end))
+	end)
+	if has_control_bytes(decoded) then
+		return nil
+	end
+	return decoded
 end
 
 local function candidate_cwds(block_id)
@@ -208,7 +216,7 @@ end
 local function resolve_image(raw, cwds, home)
 	local cleaned = raw:gsub("^[`\"'%(%[<]+", ""):gsub("[`\"'%)%]>,.;:]+$", "")
 	cleaned = strip_file_url(cleaned)
-	if not has_image_ext(cleaned) then
+	if not cleaned or has_control_bytes(cleaned) or not has_image_ext(cleaned) then
 		return nil
 	end
 
@@ -247,7 +255,7 @@ local function append_sibling_images(ordered, seen)
 		return
 	end
 	for name in res.stdout:gmatch("[^\r\n]+") do
-		if has_image_ext(name) then
+		if not has_control_bytes(name) and has_image_ext(name) then
 			local full = dir .. "/" .. name
 			if file_exists(full) then
 				add_unique(ordered, seen, full)
