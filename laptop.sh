@@ -37,8 +37,20 @@ fi
   # Agents
   mkdir -p "$HOME/.agents"
   ln -sf "$LINK_DIR/agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
-  # -n replaces the symlink itself rather than nesting a link inside it.
-  ln -sfn "$LINK_DIR/agents/skills" "$HOME/.agents/skills"
+  # Other tools (such as Rex) also put skills in ~/.agents/skills, so keep
+  # it a directory and link each skill inside it. Remove an older directory
+  # link or a nested link from a previous run.
+  if [ -L "$HOME/.agents/skills" ] && [ "$(readlink "$HOME/.agents/skills")" = "$LINK_DIR/agents/skills" ]; then
+    rm "$HOME/.agents/skills"
+  fi
+  mkdir -p "$HOME/.agents/skills"
+  if [ -L "$HOME/.agents/skills/skills" ] && [ "$(readlink "$HOME/.agents/skills/skills")" = "$LINK_DIR/agents/skills" ]; then
+    rm "$HOME/.agents/skills/skills"
+  fi
+  for skill in "$LINK_DIR/agents/skills"/*; do
+    [ -d "$skill" ] || continue
+    ln -sfn "$skill" "$HOME/.agents/skills/${skill##*/}"
+  done
 
   # CLI
   mkdir -p "$HOME/.config/bat/themes"

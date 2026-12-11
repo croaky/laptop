@@ -6,7 +6,7 @@
 apply_code_diffs = "always_allow"
 ask_user_question = "always_ask"
 autosync_plans_to_warp_drive = true
-base_model = "custom-router:local:gemini-flash-claude-opus-router"
+base_model = "custom-router:local:base-router"
 command_allowlist = []
 command_denylist = [
   'bash(\s.*)?',
