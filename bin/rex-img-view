@@ -50,8 +50,14 @@ read_dims() {
   img_h=""
   if command -v sips >/dev/null 2>&1; then
     dims=$(sips -g pixelWidth -g pixelHeight "$png" 2>/dev/null || true)
-    img_w=$(printf '%s\n' "$dims" | awk '/pixelWidth:/ { print $2 }')
-    img_h=$(printf '%s\n' "$dims" | awk '/pixelHeight:/ { print $2 }')
+    img_w=$(printf '%s\n' "$dims" | awk 'NR > 1 && /^[[:space:]]*pixelWidth:[[:space:]]*[0-9]+[[:space:]]*$/ { w = $2 } END { print w }')
+    img_h=$(printf '%s\n' "$dims" | awk 'NR > 1 && /^[[:space:]]*pixelHeight:[[:space:]]*[0-9]+[[:space:]]*$/ { h = $2 } END { print h }')
+    case "$img_w" in
+    '' | *[!0-9]*) img_w="" ;;
+    esac
+    case "$img_h" in
+    '' | *[!0-9]*) img_h="" ;;
+    esac
   fi
 }
 
@@ -133,7 +139,7 @@ draw() {
 
   safe_display=$(sanitize_display "$display_path")
 
-  if [ ! -r "$file" ]; then
+  if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
     safe_file=$(sanitize_display "$file")
     printf '\033[1m[%d/%d]\033[0m %s   \033[2m(%sc copy · o Preview · q close)\033[0m\n\n' \
       "$((index + 1))" "$count" "$safe_display" "$nav_hint"
@@ -283,8 +289,8 @@ while true; do
       fi
       ;;
     o)
-      if command -v open >/dev/null 2>&1; then
-        open "${files[$index]}"
+      if command -v open >/dev/null 2>&1 && [ ! -L "${files[$index]}" ] && [ -f "${files[$index]}" ]; then
+        open -a Preview -- "${files[$index]}"
       fi
       ;;
     q | '')

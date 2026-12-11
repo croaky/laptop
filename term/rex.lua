@@ -18,6 +18,15 @@ local function file_exists(path)
 	return true
 end
 
+local function is_regular_file(path)
+	local link = rex.exec({ "/bin/test", "-L", path })
+	if link and link.ok then
+		return false
+	end
+	local file = rex.exec({ "/bin/test", "-f", path })
+	return file ~= nil and file.ok == true
+end
+
 local function dir_exists(path)
 	local res = rex.exec({ "/bin/test", "-d", path })
 	return res ~= nil and res.ok == true
@@ -222,14 +231,14 @@ local function resolve_image(raw, cwds, home)
 
 	if cleaned:sub(1, 2) == "~/" and home ~= "" then
 		local expanded = home .. cleaned:sub(2)
-		if file_exists(expanded) then
+		if is_regular_file(expanded) then
 			return expanded
 		end
 		return nil
 	end
 
 	if cleaned:sub(1, 1) == "/" then
-		if file_exists(cleaned) then
+		if is_regular_file(cleaned) then
 			return cleaned
 		end
 		return nil
@@ -237,7 +246,7 @@ local function resolve_image(raw, cwds, home)
 
 	for _, cwd in ipairs(cwds) do
 		local full = cwd .. "/" .. cleaned
-		if file_exists(full) then
+		if is_regular_file(full) then
 			return full
 		end
 	end
@@ -257,7 +266,7 @@ local function append_sibling_images(ordered, seen)
 	for name in res.stdout:gmatch("[^\r\n]+") do
 		if not has_control_bytes(name) and has_image_ext(name) then
 			local full = dir .. "/" .. name
-			if file_exists(full) then
+			if is_regular_file(full) then
 				add_unique(ordered, seen, full)
 			end
 		end
