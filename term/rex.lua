@@ -9,6 +9,26 @@ local image_exts = {
 	webp = true,
 }
 
+local shell_names = {
+	ash = true,
+	bash = true,
+	csh = true,
+	dash = true,
+	fish = true,
+	ksh = true,
+	mksh = true,
+	nu = true,
+	sh = true,
+	tcsh = true,
+	zsh = true,
+}
+
+local remote_names = {
+	["mosh-client"] = true,
+	slogin = true,
+	ssh = true,
+}
+
 local function file_exists(path)
 	local f = io.open(path, "r")
 	if not f then
@@ -163,7 +183,7 @@ local function git_repo_root(cwds)
 end
 
 local function has_control_bytes(s)
-	return s:find("[%z\001-\031\127-\159]") ~= nil
+	return s:find("[%z\001-\031\127]") ~= nil or s:find("\194[\128-\159]") ~= nil
 end
 
 local function strip_file_url(s)
@@ -215,6 +235,211 @@ local function candidate_cwds(block_id)
 	end
 
 	return cwds
+end
+
+local function comm_basename(comm)
+	if type(comm) ~= "string" or comm == "" then
+		return ""
+	end
+	local base = comm:match("([^/]+)$") or comm
+	return (base:gsub("^%-", ""))
+end
+
+local function is_warp_process(fg)
+	if type(fg) ~= "table" or type(fg.pid) ~= "number" or fg.pid <= 0 then
+		return false
+	end
+	local name = fg.name or ""
+	if name == "warp" or name:sub(1, 9) == "warp-tui-" then
+		return true
+	end
+	local argv0 = comm_basename(fg.argv0)
+	if argv0 == "warp" or argv0:sub(1, 9) == "warp-tui-" then
+		return true
+	end
+	local invoked = comm_basename(fg.invoked_path)
+	return invoked == "warp" or invoked:sub(1, 9) == "warp-tui-"
+end
+
+local function read_process_cwd(pid)
+	local res = rex.exec({
+		"/usr/bin/env",
+		"-u",
+		"LC_ALL",
+		"LC_CTYPE=UTF-8",
+		"/usr/sbin/lsof",
+		"-a",
+		"-d",
+		"cwd",
+		"-Fn",
+		"-p",
+		tostring(pid),
+	})
+	if not res or not res.ok or res.stdout == "" then
+		return nil
+	end
+	local saw_cwd = false
+	for line in res.stdout:gmatch("[^\r\n]+") do
+		if line == "fcwd" then
+			saw_cwd = true
+		elseif saw_cwd and line:sub(1, 1) == "n" then
+			local path = line:sub(2)
+			if path:sub(1, 1) == "/" and not has_control_bytes(path) then
+				return path
+			end
+			return nil
+		end
+	end
+	return nil
+end
+
+local function local_hostnames()
+	local hosts = { [""] = true, localhost = true }
+	for _, args in ipairs({ { "/bin/hostname" }, { "/bin/hostname", "-s" } }) do
+		local res = rex.exec(args)
+		if res and res.ok and res.stdout ~= "" then
+			local h = res.stdout:gsub("%s+$", ""):lower()
+			if h ~= "" then
+				hosts[h] = true
+			end
+		end
+	end
+	return hosts
+end
+
+local function local_file_url_path(s)
+	if type(s) ~= "string" then
+		return nil
+	end
+	if s:sub(1, 7) ~= "file://" then
+		if s:sub(1, 1) == "/" and not has_control_bytes(s) then
+			return s
+		end
+		return nil
+	end
+	local host, path = s:match("^file://([^/]*)(/.*)$")
+	if not path then
+		return nil
+	end
+	local hosts = local_hostnames()
+	if not hosts[host:lower()] then
+		return nil
+	end
+	local decoded = path:gsub("%%(%x%x)", function(hex)
+		return string.char(tonumber(hex, 16))
+	end)
+	if has_control_bytes(decoded) then
+		return nil
+	end
+	return decoded
+end
+
+local function is_remote_process(fg)
+	if type(fg) ~= "table" then
+		return false
+	end
+	return remote_names[comm_basename(fg.name)] == true
+		or remote_names[comm_basename(fg.argv0)] == true
+		or remote_names[comm_basename(fg.invoked_path)] == true
+end
+
+local function warp_inner_cwd(warp_pid)
+	local ps = rex.exec({ "/bin/ps", "-eo", "pid=,ppid=,tty=,comm=" })
+	if not ps or not ps.ok or ps.stdout == "" then
+		return nil
+	end
+
+	local procs = {}
+	local children = {}
+	for line in ps.stdout:gmatch("[^\r\n]+") do
+		local pid_s, ppid_s, tty, comm = line:match("^%s*(%d+)%s+(%d+)%s+(%S+)%s+(.-)%s*$")
+		if pid_s then
+			local pid = tonumber(pid_s)
+			local ppid = tonumber(ppid_s)
+			procs[pid] = { pid = pid, ppid = ppid, tty = tty, comm = comm }
+			if not children[ppid] then
+				children[ppid] = {}
+			end
+			table.insert(children[ppid], pid)
+		end
+	end
+
+	local warp_proc = procs[warp_pid]
+	if not warp_proc or warp_proc.tty == "" or warp_proc.tty == "?" or warp_proc.tty == "??" then
+		return nil
+	end
+
+	-- Walk descendants of Warp CLI and find the top-level shell on Warp's
+	-- own PTY (a terminal distinct from Rex's outer TTY).
+	local queue = { warp_pid }
+	local head = 1
+	local shells = {}
+	local remote_ttys = {}
+	while head <= #queue do
+		local cur = queue[head]
+		head = head + 1
+		for _, child_pid in ipairs(children[cur] or {}) do
+			table.insert(queue, child_pid)
+			local p = procs[child_pid]
+			local tty = p and p.tty or ""
+			if tty ~= "" and tty ~= "?" and tty ~= "??" and tty ~= warp_proc.tty then
+				local base = comm_basename(p.comm)
+				if remote_names[base] then
+					remote_ttys[tty] = true
+				end
+				local parent = procs[p.ppid]
+				if shell_names[base] and (not parent or parent.tty ~= tty) then
+					table.insert(shells, p)
+				end
+			end
+		end
+	end
+
+	if #shells ~= 1 then
+		return nil
+	end
+	local shell = shells[1]
+	if remote_ttys[shell.tty] then
+		return nil
+	end
+
+	local cwd = read_process_cwd(shell.pid)
+	if not cwd or not dir_exists(cwd) then
+		return nil
+	end
+	return cwd
+end
+
+local function resolve_tab_cwd(block_id)
+	local ok_proc, proc = pcall(rex.block.call, "com.superlogical.terminal", "process", {
+		block_id = block_id,
+	})
+	local fg = ok_proc and type(proc) == "table" and proc.foreground or nil
+	local fg_cwd = fg and type(fg.cwd) == "string" and dir_exists(fg.cwd) and fg.cwd or nil
+
+	if is_warp_process(fg) then
+		return warp_inner_cwd(math.floor(fg.pid)) or fg_cwd
+	end
+
+	if is_remote_process(fg) then
+		return fg_cwd
+	end
+
+	local ok_pwd, pwd = pcall(rex.block.call, "com.superlogical.terminal", "pwd", {
+		block_id = block_id,
+	})
+	if ok_pwd and type(pwd) == "table" and pwd.pwd then
+		local owner_pid = type(pwd.owner) == "table" and pwd.owner.pid or nil
+		local fg_pid = fg and fg.pid or nil
+		if not owner_pid or not fg_pid or owner_pid == fg_pid then
+			local path = local_file_url_path(pwd.pwd)
+			if path and dir_exists(path) then
+				return path
+			end
+		end
+	end
+
+	return fg_cwd
 end
 
 local function has_image_ext(path)
@@ -390,5 +615,40 @@ rex.action({
 	end,
 })
 
+rex.action({
+	name = "new_tab",
+	title = "New Tab",
+	description = "Open a plain shell tab in the focused pane's working directory, including local Warp CLI panes.",
+	keywords = "new tab window warp cwd",
+	run = function(ctx)
+		local cwd = ctx.block_id and resolve_tab_cwd(ctx.block_id) or nil
+		local res, err = rex.session.new_window({
+			session_id = ctx.session_id,
+			focus = true,
+			layout = rex.layout.block({
+				flavor = "com.superlogical.terminal.shell",
+				options = cwd and { cwd = cwd } or nil,
+			}),
+		})
+		if not res then
+			error(err)
+		end
+		if type(res.block_ids) == "table" and res.block_ids[1] then
+			pcall(rex.session.focus_block, {
+				session_id = ctx.session_id,
+				block_id = res.block_ids[1],
+			})
+		end
+		if res.window_id then
+			pcall(rex.client.queue, "session.select", {
+				session_id = ctx.session_id,
+				window_id = res.window_id,
+			})
+		end
+		return res
+	end,
+})
+
+rex.bind("cmd+t", "new_tab")
 rex.bind("cmd+shift+i", "preview_images")
 rex.bind("cmd+shift+g", "code_review")
