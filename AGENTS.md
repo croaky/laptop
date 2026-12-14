@@ -45,7 +45,7 @@ rule:
   downloaded binary such as dprint. Name the version that CI runs.
   Give a SHA-256 for a downloaded archive. Change a version only in a
   change to `laptop.sh`.
-- Install my own command (browse, calc, mdembed, procman, tun) from
+- Install my own command (browse, calc, procman, tun) from
   `@main` with `GOPROXY=direct`. Do not pin a version tag. Those repos
   publish no tags. The Go module proxy caches what `@main` names, so
   without `GOPROXY=direct` a run soon after a merge installs the

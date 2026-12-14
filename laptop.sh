@@ -2,7 +2,7 @@
 
 # ./laptop.sh
 
-# - terminals (Ghostty, Warp)
+# - terminals (Rex, Warp)
 # - shell (bash 5)
 # - symlinks for dotfiles to `$HOME`
 # - text editor (Neovim)
@@ -11,7 +11,7 @@
 # - macOS settings (hot corners off, click wallpaper to reveal desktop off,
 #   window shortcuts)
 # - CLIs (awscli, bat, fd, fzf, gh, git, op, openssh, rg, tree, ubi, warp)
-# - my commands (browse, calc, mdembed, procman, tun)
+# - my commands (browse, calc, procman, tun)
 # - databases (Postgres dev and test clusters)
 # - local host names (`bin/hostctl` edits /etc/hosts)
 
@@ -64,6 +64,12 @@ fi
   ln -sf "$LINK_DIR/cli/ssh" "$HOME/.ssh/config"
   mkdir -p "$HOME/.warp_cli"
   ln -sf "$LINK_DIR/cli/warp.toml" "$HOME/.warp_cli/settings.toml"
+  # Warp makes the router ID from the file name, not from the `name`
+  # field. cli/warp.toml sets base_model to
+  # "custom-router:local:base-router", so the link is base-router.yaml.
+  # The Warp app and the Warp Agent CLI both read this directory.
+  mkdir -p "$HOME/.warp/custom_model_routers"
+  ln -sf "$LINK_DIR/cli/warp-router.yaml" "$HOME/.warp/custom_model_routers/base-router.yaml"
 
   # Git
   ln -sf "$LINK_DIR/git/gitconfig" "$HOME/.gitconfig"
@@ -86,8 +92,12 @@ fi
   fi
 
   # Terminals
-  mkdir -p "$HOME/.config/ghostty"
-  ln -sf "$LINK_DIR/term/ghostty" "$HOME/.config/ghostty/config"
+  # Rex replaced Ghostty, and term/ghostty is gone, so remove the link
+  # to it. Keep a Ghostty config of another kind.
+  if [ -L "$HOME/.config/ghostty/config" ] && [ "$(readlink "$HOME/.config/ghostty/config")" = "$LINK_DIR/term/ghostty" ]; then
+    rm "$HOME/.config/ghostty/config"
+    rmdir "$HOME/.config/ghostty" 2>/dev/null || true
+  fi
   mkdir -p "$HOME/.config/rex"
   ln -sf "$LINK_DIR/term/rex.lua" "$HOME/.config/rex/init.lua"
   mkdir -p "$HOME/.warp/themes"
@@ -161,7 +171,6 @@ cask "1password"
 # downloaded binary in ~/.local/bin. Rex also needs a manual macOS
 # Files & Folders switch: https://dancroak.com/cmd/laptop#1password-cli
 cask "1password-cli"
-cask "ghostty@tip"
 cask "warp"
 cask "warp-agent-cli"
 
@@ -464,7 +473,6 @@ start_postgres_cluster 5433 \
 # database still verifies each download.
 GOPROXY=direct go install github.com/croaky/browse@main      # headless browser screenshots
 GOPROXY=direct go install github.com/croaky/calc@main        # calculator
-GOPROXY=direct go install github.com/croaky/mdembed@main     # embed code files in Markdown
 GOPROXY=direct go install github.com/croaky/procman@main     # run a Procfile.dev
 GOPROXY=direct go install github.com/croaky/tun/cmd/tun@main # tunnel a local server
 

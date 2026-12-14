@@ -27,9 +27,19 @@ local function run_cmd(argv)
 	return out.code, out.stdout or "", out.stderr or ""
 end
 
+-- The git-trust script in the laptop checkout that holds this file.
+-- Rex starts the review pane with no shell, so PATH does not hold the
+-- bin directory of the checkout. `git trust` then fails because git
+-- cannot find git-trust, and a trusted repo shows as not trusted.
+-- bin/rex-review also runs the script by its path.
+local git_trust = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":h:h") .. "/bin/git-trust"
+if vim.fn.executable(git_trust) ~= 1 then
+	git_trust = "git-trust"
+end
+
 local function is_trusted()
-	local out = vim.system({ "git", "-C", "/", "trust", "--check", repo }, { cwd = "/", text = true }):wait()
-	return out.code == 0
+	local ok, proc = pcall(vim.system, { git_trust, "--check", repo }, { cwd = "/", text = true })
+	return ok and proc:wait().code == 0
 end
 
 local function git_lines(args)

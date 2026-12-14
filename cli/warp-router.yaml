@@ -1,0 +1,8 @@
+---
+name: base-router
+type: complexity
+default: gemini-4-neon-low
+routing:
+  easy: gemini-4-neon-low
+  medium: gemini-4-neon-medium
+  hard: gemini-4-neon-medium
