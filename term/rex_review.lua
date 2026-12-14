@@ -54,9 +54,10 @@ local function git_lines(args)
 	return code, vim.split(stdout, "\n", { plain = true, trimempty = true })
 end
 
-local function build_diff()
+local function build_diff(diff_mode)
+	local active_mode = diff_mode or mode
 	local lines = {}
-	if mode == "branch" then
+	if active_mode == "branch" then
 		local base = "main"
 		local code = select(1, git_lines({ "rev-parse", "--verify", "--quiet", base }))
 		if code ~= 0 then
@@ -134,7 +135,7 @@ local function update_statusline()
 	)
 end
 
-local function refresh()
+local function refresh(fallback_to_branch)
 	local pos = vim.api.nvim_win_get_cursor(0)
 	local lines
 	if not is_trusted() then
@@ -147,6 +148,13 @@ local function refresh()
 		file_count = 0
 	else
 		lines = build_diff()
+		if #lines == 0 and fallback_to_branch and mode == "uncommitted" then
+			local branch_lines = build_diff("branch")
+			if #branch_lines > 0 then
+				mode = "branch"
+				lines = branch_lines
+			end
+		end
 		if #lines == 0 then
 			local label = mode == "uncommitted" and "uncommitted" or "branch"
 			lines = {
@@ -254,7 +262,9 @@ end, "Next hunk")
 map("[h", function()
 	jump_pattern("^@@ ", "bW")
 end, "Previous hunk")
-map("r", refresh, "Refresh diff")
+map("r", function()
+	refresh()
+end, "Refresh diff")
 map("m", function()
 	mode = mode == "uncommitted" and "branch" or "uncommitted"
 	refresh()
@@ -280,4 +290,4 @@ map("q", function()
 	vim.cmd("qa!")
 end, "Close review")
 
-refresh()
+refresh(true)

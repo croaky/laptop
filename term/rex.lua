@@ -115,8 +115,8 @@ local function resolve_footer_dir(token, home)
 			return token
 		end
 	end
-	-- Warp CLI shortens long paths in its footer as ~/…/<leaf>.
-	local leaf = token:match("…/([^/%s]+)$")
+	-- Warp CLI shortens long paths in its footer as ~/…/<leaf> or ~/.../<leaf>.
+	local leaf = token:match("…/([^/%s]+)$") or token:match("%.%.%./([^/%s]+)$")
 	if leaf and home ~= "" then
 		local res = rex.exec({
 			"/bin/sh",
@@ -575,9 +575,27 @@ rex.action({
 	keywords = "git diff review nvim code",
 	run = function(ctx)
 		local home = os.getenv("HOME") or ""
-		local cwds = candidate_cwds(ctx.block_id)
-		for _, cwd in ipairs(footer_cwds(ctx.block_id, home)) do
-			table.insert(cwds, cwd)
+		local cwds = {}
+		local seen = {}
+		local ok_proc, proc = pcall(rex.block.call, "com.superlogical.terminal", "process", {
+			block_id = ctx.block_id,
+		})
+		local fg = ok_proc and type(proc) == "table" and proc.foreground or nil
+		if is_warp_process(fg) then
+			add_unique(cwds, seen, warp_inner_cwd(math.floor(fg.pid)))
+			for _, cwd in ipairs(footer_cwds(ctx.block_id, home)) do
+				add_unique(cwds, seen, cwd)
+			end
+		else
+			add_unique(cwds, seen, ctx.block_id and resolve_tab_cwd(ctx.block_id) or nil)
+		end
+		for _, cwd in ipairs(candidate_cwds(ctx.block_id)) do
+			add_unique(cwds, seen, cwd)
+		end
+		if not is_warp_process(fg) then
+			for _, cwd in ipairs(footer_cwds(ctx.block_id, home)) do
+				add_unique(cwds, seen, cwd)
+			end
 		end
 		local repo = git_repo_root(cwds)
 		if not repo then
