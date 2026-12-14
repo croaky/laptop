@@ -335,6 +335,21 @@ if vim.bo[buf].filetype ~= "fugitive" then
 	fail("fugitive:// status URL for TRUSTED_WT did not load a fugitive buffer")
 end
 
+-- Stop each LSP client and wait for its process to exit before Neovim
+-- exits. Opening a .go file starts gopls, which writes cache and
+-- telemetry files into the temporary HOME. If gopls keeps writing
+-- after Neovim exits, the EXIT trap in test/nvim_test.sh fails in
+-- `rm -rf` with "Directory not empty".
+local clients = vim.lsp.get_clients()
+if #clients > 0 then
+	for _, client in ipairs(clients) do
+		client:stop(true)
+	end
+	vim.wait(5000, function()
+		return #vim.lsp.get_clients() == 0
+	end, 20)
+end
+
 if failures > 0 then
 	vim.cmd("cquit 1")
 end
