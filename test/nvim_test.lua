@@ -335,6 +335,26 @@ if vim.bo[buf].filetype ~= "fugitive" then
 	fail("fugitive:// status URL for TRUSTED_WT did not load a fugitive buffer")
 end
 
+-- Boundary: opening a term:// buffer runs no shell command, so a tags
+-- entry or gf target in an untrusted repo cannot execute arbitrary code.
+local term_marker = markers .. "/term-url"
+buf = open("term://.//sh -c 'touch " .. term_marker .. "'")
+vim.wait(300, function()
+	return marker("term-url")
+end, 20)
+if marker("term-url") then
+	fail("opening a term:// buffer ran its embedded shell command")
+end
+if vim.bo[buf].buftype == "terminal" then
+	fail("opening a term:// buffer created a terminal buffer")
+end
+
+-- Behavior: :terminal still starts a terminal buffer.
+vim.cmd("enew | terminal true")
+if vim.bo.buftype ~= "terminal" then
+	fail(":terminal did not create a terminal buffer")
+end
+
 -- Stop each LSP client and wait for its process to exit before Neovim
 -- exits. Opening a .go file starts gopls, which writes cache and
 -- telemetry files into the temporary HOME. If gopls keeps writing

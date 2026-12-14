@@ -35,6 +35,14 @@ vim.opt.laststatus = 2 -- Always display status line
 vim.opt.list = true
 vim.opt.listchars:append({ tab = "»·", trail = "·", nbsp = "·" })
 vim.opt.modeline = false -- Disable as a security precaution
+-- Clear Neovim's built-in term://* BufReadCmd handler so a tags entry
+-- or gf target cannot run a shell command by opening a term:// buffer.
+-- :terminal and jobstart(..., { term = true }) do not use this handler.
+vim.api.nvim_clear_autocmds({
+	group = "nvim.terminal",
+	event = "BufReadCmd",
+	pattern = "term://*",
+})
 vim.opt.mouse = ""
 vim.opt.number = true
 vim.opt.shell = "/opt/homebrew/bin/bash"
