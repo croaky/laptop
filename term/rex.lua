@@ -639,7 +639,10 @@ rex.action({
 				block_id = res.block_ids[1],
 			})
 		end
-		if res.window_id then
+		if res.window_id and ctx.client_id then
+			-- Wait briefly so Rex.app processes window_created before
+			-- running the queued session.select action.
+			rex.exec({ "/bin/sleep", "0.1" })
 			pcall(rex.client.queue, "session.select", {
 				session_id = ctx.session_id,
 				window_id = res.window_id,
