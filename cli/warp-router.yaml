@@ -1,8 +1,8 @@
 ---
 name: base-router
 type: complexity
-default: gemini-4-neon-low
+default: claude-5-6-sonnet-low
 routing:
-  easy: gemini-4-neon-low
-  medium: gemini-4-neon-medium
-  hard: gemini-4-neon-medium
+  easy: claude-5-6-sonnet-low
+  medium: claude-5-6-opus-low
+  hard: claude-5-6-opus-medium
