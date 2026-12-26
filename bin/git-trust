@@ -28,6 +28,14 @@ set -euo pipefail
 # A relative DIR must not move to a directory that CDPATH names.
 unset CDPATH
 
+# GIT_DIR, GIT_INDEX_FILE, and the other variables that git lists here
+# override -C. git exports some of them to the editor that it starts,
+# so --check-file could read the index of another repo. Clear them, so
+# that each git command reads the repo of the path that it gets.
+repo_vars=$(git rev-parse --local-env-vars)
+# shellcheck disable=SC2086 # one variable name per word
+unset $repo_vars
+
 store="$HOME/.gitconfig.local"
 
 # exact VAR FILE: set VAR to the contents of FILE less one trailing

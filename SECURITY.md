@@ -25,6 +25,9 @@ repo-chosen code:
   `git trust --check-file FILE` before using a repo's `go.mod`,
   `tools.mod`, or local `dprint` config, so only tracked regular files
   in a trusted repo select tools or plugins.
+- `bin/git-trust` clears the variables that
+  `git rev-parse --local-env-vars` lists, so an inherited `GIT_DIR` or
+  `GIT_INDEX_FILE` cannot select the index of another repo.
 - `shell/bashrc` strips relative entries from `PATH` so a repo cannot
   shadow system commands.
 - `vim/init.lua` removes `vim-fugitive`'s `BufReadCmd index{,.lock}`

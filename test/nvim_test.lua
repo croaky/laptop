@@ -193,6 +193,40 @@ for _, sub in ipairs({ "tmp/thirdparty", "untracked/thirdparty" }) do
 	end
 end
 
+-- Boundary: git exports GIT_DIR and GIT_INDEX_FILE to the editor that
+-- it starts. With them set to DECOY, format on save still reads only the
+-- tracked files of the repo that holds the buffer.
+vim.env.GIT_DIR = vim.env.DECOY .. "/.git"
+vim.env.GIT_WORK_TREE = vim.env.DECOY
+vim.env.GIT_INDEX_FILE = vim.env.DECOY .. "/.git/index"
+for _, case in ipairs({
+	{ vim.env.TRUSTED .. "/x.json", "^        " },
+	{ vim.env.TRUSTED .. "/tmp/thirdparty/x.json", "^        " },
+	{ vim.env.TRUSTED .. "/untracked/thirdparty/x.json", "^        " },
+	{ vim.env.BARE .. "/tmp/thirdparty/x.json", '^  "' },
+}) do
+	buf = open(case[1])
+	conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "dprint" } })
+	line = vim.api.nvim_buf_get_lines(buf, 1, 2, false)[1] or ""
+	if not line:match(case[2]) then
+		fail("dprint used the wrong config with GIT_DIR set for " .. case[1] .. ": " .. vim.inspect(line))
+	end
+end
+for _, sub in ipairs({ "tmp/thirdparty", "untracked/thirdparty" }) do
+	got = sql_formatters(vim.env.TRUSTED .. "/" .. sub)
+	if #got ~= 0 then
+		fail("SQL formatters with GIT_DIR set in " .. sub .. " are " .. vim.inspect(got) .. ", want {}")
+	end
+	buf = open(vim.env.TRUSTED .. "/" .. sub .. "/a.go")
+	conform.format({ bufnr = buf, async = false, timeout_ms = 10000, formatters = { "goimportslocal" } })
+	if marker("goimports-untracked") then
+		fail("goimportslocal ran untracked go tool with GIT_DIR set in " .. sub)
+	end
+end
+vim.env.GIT_DIR = nil
+vim.env.GIT_WORK_TREE = nil
+vim.env.GIT_INDEX_FILE = nil
+
 -- Boundary: through a symlink in an untrusted repo whose go.mod pins
 -- pgfmt, into a trusted repo with no go.mod, the SQL rule selects no
 -- formatter. The trust check and the go.mod search use one path. The

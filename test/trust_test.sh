@@ -270,6 +270,52 @@ for sub in "tmp/thirdparty" "untracked/thirdparty"; do
   [ ! -e "$MARKER" ] || fail "goimportslocal ran go tool from untracked $sub"
 done
 
+# Boundary: git exports GIT_DIR and GIT_INDEX_FILE to the editor that it
+# starts. They do not change the repo that git-trust reads. The decoy
+# tracks the paths that are untracked in the trusted repo.
+decoy="$tmp/decoy"
+mkdir -p "$decoy/tmp/thirdparty"
+git -C "$decoy" init -q
+touch "$decoy/dprint.json" "$decoy/tmp/thirdparty/go.mod"
+git -C "$decoy" add -A
+git -C "$decoy" commit -q -m init
+git -C "$decoy" worktree add -q "$tmp/decoy-wt" -b decoy-wt
+printf '{}\n' >"$main/dprint.json"
+for vars in \
+  "GIT_INDEX_FILE=$decoy/.git/index" \
+  "GIT_DIR=$decoy/.git" \
+  "GIT_DIR=$decoy/.git/worktrees/decoy-wt" \
+  "GIT_DIR=$decoy/.git GIT_WORK_TREE=$decoy GIT_INDEX_FILE=$decoy/.git/index"; do
+  # shellcheck disable=SC2086 # one assignment per word; $tmp has no spaces
+  for file in "$main/dprint.json" "$main/tmp/thirdparty/go.mod"; do
+    if env $vars "$trust" --check-file "$file"; then
+      fail "--check-file accepts untracked $file with $vars"
+    fi
+  done
+  # shellcheck disable=SC2086
+  for file in "$main/go.mod" "$tmp/wt/go.mod"; do
+    env $vars "$trust" --check-file "$file" || fail "--check-file rejects tracked $file with $vars"
+  done
+done
+rm -f "$main/dprint.json"
+# git exports this relative value for a plain commit.
+for file in "$main/go.mod" "$tmp/wt/go.mod"; do
+  GIT_INDEX_FILE=.git/index "$trust" --check-file "$file" ||
+    fail "--check-file rejects tracked $file with a relative GIT_INDEX_FILE"
+done
+
+# Boundary: git trust and --unset act on the repo of the current
+# directory, not on the repo that GIT_DIR names.
+(cd "$reused" && GIT_DIR="$decoy/.git" "$trust" >/dev/null) || fail "git trust failed with GIT_DIR"
+"$trust" --check "$reused" || fail "git trust with GIT_DIR did not trust the current repo"
+if "$trust" --check "$decoy"; then
+  fail "git trust with GIT_DIR trusted the repo that GIT_DIR names"
+fi
+(cd "$reused" && GIT_DIR="$decoy/.git" "$trust" --unset >/dev/null) || fail "--unset failed with GIT_DIR"
+if "$trust" --check "$reused"; then
+  fail "--unset with GIT_DIR did not untrust the current repo"
+fi
+
 # Boundary: an untracked tools.mod beside a tracked go.mod does not run.
 mkdir -p "$main/tx/cmd/goimports"
 {

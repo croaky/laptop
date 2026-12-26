@@ -132,6 +132,8 @@ the `goimports` and `pgfmt` versions that a tracked `go.mod` or
 `tree.setup` and `tree.teardown` commands in `git create-tree` and
 `git delete-tree`. Untracked or ignored config files under a trusted
 repo do not run repo-selected tools.
+`git trust` ignores `GIT_DIR`, `GIT_INDEX_FILE`, and the other Git
+repository variables, so it reads the repo that holds the file.
 The formatters turn off `go.work`, also in a trusted repo,
 because a symlink can put the `go.work` of another repo in effect.
 To trust a repo and all its worktrees, run this in the repo:

@@ -116,6 +116,17 @@ GO
   printf 'package thirdparty\n' >"$dir/a.go"
 done
 
+# A repo that tracks the paths that are untracked in TRUSTED and BARE.
+# test/nvim_test.lua points GIT_DIR and GIT_INDEX_FILE at it.
+export DECOY="$tmp/decoy"
+for sub in "tmp/thirdparty" "untracked/thirdparty"; do
+  mkdir -p "$DECOY/$sub"
+  touch "$DECOY/$sub/dprint.json" "$DECOY/$sub/go.mod" "$DECOY/$sub/tools.mod"
+done
+git -C "$DECOY" init -q
+git -C "$DECOY" add -A
+git -C "$DECOY" commit -q -m init
+
 # Plant a tracked bare-layout directory inside UNTRUSTED whose config
 # names a probe in each command-valued key from test/git_test.sh.
 bare_probe="$tmp/bare-probe.sh"
