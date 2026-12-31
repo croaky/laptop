@@ -389,6 +389,100 @@ if vim.bo.buftype ~= "terminal" then
 	fail(":terminal did not create a terminal buffer")
 end
 
+-- Boundary: a fugitive:// URL for the .git of an untrusted repo runs no
+-- git with its config.
+vim.fn.system({ "git", "-C", vim.env.UNTRUSTED, "config", "core.fsmonitor", "touch " .. markers .. "/fsmonitor" })
+for _, url in ipairs({ "fugitive://.git//", "fugitive://" .. vim.env.UNTRUSTED .. "/.git//" }) do
+	open(url)
+	if marker("fsmonitor") then
+		fail(url .. " ran core.fsmonitor")
+	end
+end
+
+-- Boundary: a directory name runs no command when Neovim opens a file in
+-- it or searches from it.
+local evil = vim.env.UNTRUSTED .. "/a`touch dirname-ran`$(touch dirname-ran)"
+vim.fn.mkdir(evil, "p")
+for _, name in ipairs({ "m.rs", "m.rb", "m.txt" }) do
+	vim.fn.writefile({ "nothing" }, evil .. "/" .. name)
+	pcall(open, evil .. "/" .. name)
+	pcall(vim.fn.findfile, "nothing-here", vim.fn.expand("%:p:h") .. ";")
+	pcall(vim.cmd, "normal! gf")
+end
+if #vim.fs.find("dirname-ran", { path = vim.env.UNTRUSTED, limit = 1 }) > 0 then
+	fail("a directory name ran a command")
+end
+if vim.trim(vim.fn.system("echo ok")) ~= "ok" then
+	fail("the shell no longer runs commands")
+end
+
+-- Boundary: no tags file is read, and no tagfunc is set.
+vim.fn.writefile({ "word\tx.json\t:let g:planted = 1" }, vim.env.UNTRUSTED .. "/tags")
+for _, name in ipairs({ "/x.json", "/m.rb" }) do
+	open(vim.env.UNTRUSTED .. name)
+	if #vim.fn.tagfiles() > 0 or vim.tbl_contains(vim.opt.complete:get(), "t") then
+		fail("tags files are read for " .. name)
+	end
+end
+
+-- Boundary: no netrw URL handler stays.
+for _, au in ipairs(vim.api.nvim_get_autocmds({ event = { "BufReadCmd", "SourceCmd", "BufWriteCmd" } })) do
+	if au.pattern:find("^file://") or au.pattern:find("^scp://") then
+		fail("netrw handler stays for " .. au.pattern)
+	end
+end
+
+-- Boundary: a repo's .tutor file is text.
+vim.fn.writefile({ ">> :let g:planted = 1" }, vim.env.UNTRUSTED .. "/a.tutor")
+open(vim.env.UNTRUSTED .. "/a.tutor")
+if vim.bo.filetype == "tutor" or vim.fn.maparg(">>", "n") ~= "" then
+	fail("a .tutor file got the tutor filetype")
+end
+
+-- Boundary: K in a racket buffer is the rg search.
+vim.fn.writefile({ "word" }, vim.env.UNTRUSTED .. "/a.rkt")
+open(vim.env.UNTRUSTED .. "/a.rkt")
+for _, mode in ipairs({ "n", "x" }) do
+	local k = vim.fn.maparg("K", mode, false, true)
+	if not k.callback or not debug.getinfo(k.callback, "S").source:find("vim/init.lua", 1, true) then
+		fail("K in mode " .. mode .. " is not the rg search in a racket buffer")
+	end
+end
+
+-- Boundary: no Python provider starts.
+if vim.g.loaded_python3_provider ~= 0 or vim.fn.has("python3") ~= 0 then
+	fail("the python3 provider is on")
+end
+
+-- Boundary: lua_ls starts only for a trusted repo.
+local function lua_root(path)
+	local got
+	vim.fn.writefile({ "return 1" }, path)
+	vim.lsp.config.lua_ls.root_dir(open(path), function(dir)
+		got = dir
+	end)
+	return got
+end
+if lua_root(vim.env.UNTRUSTED .. "/a.lua") then
+	fail("lua_ls starts in an untrusted repo")
+end
+if lua_root(vim.env.TRUSTED .. "/a.lua") ~= vim.env.TRUSTED then
+	fail("lua_ls does not start in a trusted repo")
+end
+vim.fn.writefile({ "{}" }, vim.env.TRUSTED .. "/.luarc.json")
+if lua_root(vim.env.TRUSTED .. "/a.lua") then
+	fail("lua_ls starts with an untracked .luarc.json")
+end
+
+-- Boundary: each enabled server has a recorded reason in vim/init.lua.
+local servers = {}
+for _, l in ipairs(vim.fn.readfile(root .. "/vim/init.lua")) do
+	servers[#servers + 1] = l:match('^vim%.lsp%.enable%("([%w_]+)"%)')
+end
+if not vim.deep_equal(servers, { "bashd", "gopls", "superhtml", "lua_ls", "tsgo" }) then
+	fail("review the trust of a new language server: " .. vim.inspect(servers))
+end
+
 -- Stop each LSP client and wait for its process to exit before Neovim
 -- exits. Opening a .go file starts gopls, which writes cache and
 -- telemetry files into the temporary HOME. If gopls keeps writing

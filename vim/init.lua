@@ -21,6 +21,28 @@ vim.opt.packpath = vim.opt.runtimepath:get()
 -- Leader key
 vim.g.mapleader = " "
 
+-- No remote plugin uses these providers. Detection starts python3 in
+-- the current directory, which can import a module from the repo.
+for _, provider in ipairs({ "node", "perl", "python3", "ruby" }) do
+	vim.g["loaded_" .. provider .. "_provider"] = 0
+end
+
+-- The laptop checkout that holds this file. ~/.config/nvim/init.lua is
+-- a symlink to it.
+local laptop = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":p:h:h")
+
+-- trusted_dir reports whether dir is in a trusted repo. It resolves
+-- symlinks and ".." first, so git-trust judges the physical path.
+local function trusted_dir(dir)
+	local real = dir ~= "" and vim.uv.fs_realpath(vim.fn.fnamemodify(dir, ":p"))
+	return real and vim.system({ laptop .. "/bin/git-trust", "--check", real }):wait().code == 0 or false
+end
+
+-- A fugitive:// URL starts git with the config of its repository.
+function _G.fugitive_trusted(url)
+	return trusted_dir(vim.fn["fugitive#Parse"](url)[2] or "")
+end
+
 -- General
 vim.opt.cmdheight = 1
 vim.opt.completeopt = { "menu", "menuone", "noselect" }
@@ -45,7 +67,7 @@ vim.api.nvim_clear_autocmds({
 })
 vim.opt.mouse = ""
 vim.opt.number = true
-vim.opt.shell = "/opt/homebrew/bin/bash"
+vim.opt.shell = laptop .. "/bin/nvim-bash" -- Refuses wildcard expansion
 vim.opt.shiftround = true
 vim.opt.shiftwidth = 2
 vim.opt.shortmess:append("c")
@@ -141,8 +163,8 @@ require("lazy").setup({
 					if v:version < 704
 						return ''
 					elseif !a:0 || type(a:1) == type(0) && a:1 < 0 || a:1 is# get(v:, 'true', -1)
-						if exists('g:fugitive_event')
-							return g:fugitive_event
+					if exists('g:fugitive_event')
+							return FugitiveIsGitDir(g:fugitive_event) ? g:fugitive_event : ''
 						endif
 						let dir = get(b:, 'git_dir', '')
 						if empty(dir) && (empty(bufname('')) && &filetype !=# 'netrw' || &buftype =~# '^\%(nofile\|acwrite\|quickfix\|terminal\|prompt\)$')
@@ -151,13 +173,13 @@ require("lazy").setup({
 							let b:git_dir = FugitiveExtractGitDir(bufnr(''))
 							return b:git_dir
 						endif
-						return dir =~# '/$\|^fugitive:' ? '' : dir
+						return FugitiveIsGitDir(dir) ? dir : ''
 					elseif type(a:1) == type(0) && a:1 isnot# 0
 						if a:1 == bufnr('') && (!exists('b:git_dir') || b:git_dir =~# '/$\|^fugitive:') && &buftype =~# '^\%(nowrite\)\=$'
 							let b:git_dir = FugitiveExtractGitDir(a:1)
 						endif
 						let dir = getbufvar(a:1, 'git_dir')
-						return dir =~# '/$\|^fugitive:' ? '' : dir
+						return FugitiveIsGitDir(dir) ? dir : ''
 					elseif type(a:1) == type('')
 						let dir = substitute(exists('+shellslash') ? tr(a:1, '\', '/') : a:1, '/$', '', '')
 						return FugitiveIsGitDir(dir) ? dir : ''
@@ -175,28 +197,28 @@ require("lazy").setup({
 					autocmd! FileReadCmd  fugitive://*
 					autocmd! FileWriteCmd fugitive://*
 					autocmd BufReadCmd   fugitive://* nested
-								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\ if v:lua.fugitive_trusted(expand('<amatch>')) |
 								\   exe fugitive#BufReadCmd() |
 								\   if &path =~# '^\.\%(,\|$\)' |
 								\     let &l:path = substitute(&path, '^\.,\=', '', '') |
 								\   endif |
 								\ endif
 					autocmd BufWriteCmd  fugitive://* nested
-								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\ if v:lua.fugitive_trusted(expand('<amatch>')) |
 								\   exe fugitive#BufWriteCmd() |
 								\ endif
 					autocmd FileReadCmd  fugitive://* nested
-								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\ if v:lua.fugitive_trusted(expand('<amatch>')) |
 								\   exe fugitive#FileReadCmd() |
 								\ endif
 					autocmd FileWriteCmd fugitive://* nested
-								\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+								\ if v:lua.fugitive_trusted(expand('<amatch>')) |
 								\   exe fugitive#FileWriteCmd() |
 								\ endif
 					if exists('##SourceCmd')
 						autocmd! SourceCmd fugitive://*
 						autocmd SourceCmd fugitive://* nested
-									\ if !empty(fugitive#Parse(expand('<amatch>'))[1]) |
+									\ if v:lua.fugitive_trusted(expand('<amatch>')) |
 									\   exe fugitive#SourceCmd() |
 									\ endif
 					endif
@@ -226,6 +248,43 @@ require("lazy").setup({
 
 -- Add ~/.vim to runtimepath for custom autoload files
 vim.opt.runtimepath:prepend(vim.fn.expand("~/.vim"))
+
+-- Never read a tags file. A repo can ship one, and Neovim runs its file
+-- names through a shell and its commands in a weak sandbox. Language
+-- servers give the definitions. Set this after the plugins, because
+-- vim-sensible and some filetype plugins add tags files.
+vim.opt.tags = ""
+vim.opt.complete:remove("t")
+vim.api.nvim_create_autocmd({ "FileType", "BufEnter" }, {
+	callback = function()
+		vim.opt_local.tags = ""
+		vim.opt_local.complete:remove("t")
+	end,
+})
+-- The LSP tagfunc gives a path to the tag code, which expands it.
+vim.api.nvim_create_autocmd("LspAttach", {
+	callback = function(args)
+		vim.bo[args.buf].tagfunc = ""
+	end,
+})
+
+-- netrw's URL handlers, such as file://, build an Ex command from the
+-- buffer name with no escape. Directory browsing stays.
+if vim.fn.exists("#Network") == 1 then
+	vim.api.nvim_clear_autocmds({ group = "Network" })
+end
+
+-- The tutor filetype maps >> and <CR> to run text from the buffer, so
+-- only Neovim's own tutor files get it.
+vim.filetype.add({
+	extension = {
+		tutor = function(path)
+			local real = vim.uv.fs_realpath(path) or ""
+			local runtime = vim.uv.fs_realpath(vim.env.VIMRUNTIME) .. "/"
+			return vim.startswith(real, runtime) and "tutor" or "text"
+		end,
+	},
+})
 
 -- Helper functions
 local function map(mode, lhs, rhs, opts)
@@ -288,8 +347,7 @@ map("n", "\\", ":Rg ", { nowait = true })
 -- string. Some filetypes put quotes, $, and ` in 'iskeyword'. So :grep
 -- would give the word to a shell and to the Ex parser.
 vim.opt.grepprg = "rg --vimgrep"
-map("n", "K", function()
-	local word = vim.fn.expand("<cword>")
+local function search(word)
 	if word == "" then
 		return
 	end
@@ -300,7 +358,26 @@ map("n", "K", function()
 		efm = vim.o.grepformat,
 	})
 	vim.cmd.cwindow()
-end)
+end
+local function search_word()
+	search(vim.fn.expand("<cword>"))
+end
+local function search_selection()
+	local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })
+	vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "nx", false)
+	search(lines[1] or "")
+end
+map("n", "K", search_word)
+map("x", "K", search_selection)
+-- A filetype plugin can map K in its buffer to a shell command, such as
+-- ftplugin/racket.vim. This autocmd runs after the plugin.
+vim.g.no_racket_maps = 1
+vim.api.nvim_create_autocmd("FileType", {
+	callback = function(args)
+		map("n", "K", search_word, { buffer = args.buf })
+		map("x", "K", search_selection, { buffer = args.buf })
+	end,
+})
 
 -- Switch between last two files
 map("n", "<Leader><Leader>", "<C-^>")
@@ -373,14 +450,23 @@ local on_attach = function(client, bufnr)
 	if client:supports_method("textDocument/completion") then
 		vim.lsp.completion.enable(true, client.id, bufnr, { autotrigger = true })
 	end
-	map("n", "gd", function()
+	local function definition()
 		local path = sql_file_path()
 		if path then
 			vim.cmd.edit(vim.fn.fnameescape(path))
 		else
 			vim.lsp.buf.definition()
 		end
-	end, { buffer = bufnr })
+	end
+	map("n", "gd", definition, { buffer = bufnr })
+	-- The tag keys ask the server too. There are no tags.
+	map("n", "<C-]>", definition, { buffer = bufnr })
+	for _, key in ipairs({ "<C-w>]", "<C-w>}" }) do
+		map("n", key, function()
+			vim.cmd.split()
+			definition()
+		end, { buffer = bufnr })
+	end
 	map("n", "gh", vim.lsp.buf.hover, { buffer = bufnr })
 	map("n", "gi", vim.lsp.buf.implementation, { buffer = bufnr })
 	map("n", "gn", vim.lsp.buf.rename, { buffer = bufnr })
@@ -434,10 +520,6 @@ end
 vim.api.nvim_set_keymap("t", "<Esc>", "<C-\\><C-n>", { noremap = true })
 
 -- Formatting
-
--- The laptop checkout that holds this file. ~/.config/nvim/init.lua is
--- a symlink to it.
-local laptop = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":h:h")
 
 -- trusted_file reports whether path is a tracked regular file inside a
 -- trusted repo. Only a tracked file in a trusted repo may choose code
@@ -581,6 +663,15 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
 	command = "set filetype=text",
 })
 
+-- Language servers
+-- A server can load code that the repo names. Each enabled server needs
+-- a reason here why it cannot, or the lua_ls trust rule. The list in
+-- test/nvim_test.lua must match.
+-- - bashd: runs shellcheck, and .shellcheckrc runs no code.
+-- - gopls: see "Checked paths" in todo/README.md.
+-- - superhtml: reads no config and loads no plugin.
+-- - tsgo: loads no TypeScript plugin.
+
 -- Bash
 -- bashd is installed on PATH by laptop.sh (~/go/bin/bashd). It calls
 -- shellcheck for diagnostics, so that stays live without nvim-lint.
@@ -658,8 +749,26 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- Lua
+-- lua-language-server runs code that .luarc.json names. So it starts only
+-- for a trusted repo, with the repo top as its root, and only when that
+-- config is tracked.
+local function lua_root(bufnr, on_dir)
+	local real = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(bufnr))
+	local top = real and vim.fs.root(real, ".git")
+	if not top or not trusted_dir(top) then
+		return
+	end
+	for _, name in ipairs({ ".luarc.json", ".luarc.jsonc" }) do
+		local config = top .. "/" .. name
+		if vim.uv.fs_lstat(config) and not trusted_file(config) then
+			return
+		end
+	end
+	on_dir(top)
+end
 vim.lsp.config("lua_ls", {
 	on_attach = on_attach,
+	root_dir = lua_root,
 	settings = {
 		Lua = {
 			runtime = { version = "LuaJIT", path = vim.split(package.path, ";") },

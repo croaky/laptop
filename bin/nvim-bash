@@ -1,0 +1,11 @@
+#!/bin/sh
+#
+# nvim-bash is the 'shell' option in vim/init.lua. It runs Homebrew
+# bash, but it refuses the command that Neovim uses to expand a
+# wildcard. Neovim gives a file or directory name with a backtick or a
+# $ to that command, so a name in a cloned repository can run code.
+# :!, :terminal, fzf, and vim-test do not use it.
+case ${2-} in
+  *'vimglob() { while '*) exit 1 ;;
+esac
+exec /opt/homebrew/bin/bash "$@"

@@ -34,6 +34,12 @@ repo-chosen code:
   handler, restricts `FugitiveIsGitDir` and `FugitiveGitDir` to
   canonical `.git` paths, and gates the `fugitive://*` handlers so an
   embedded bare-layout directory cannot run commands from its `config`.
+  A `fugitive://` URL starts git only for a trusted repo.
+- `vim/init.lua` starts `lua_ls` only for a trusted repo. It reads no
+  tags file, clears netrw's URL handlers, and turns off the remote
+  plugin providers.
+- `bin/nvim-bash` is Neovim's `shell`. It refuses Neovim's wildcard
+  expansion, so a file or directory name runs no code.
 
 ## Adversaries
 
