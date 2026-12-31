@@ -198,5 +198,53 @@ run_warp_in_dir "$project" "" "" "Window 035f1ab3"
 warp_args=$(cat "$warp_log" 2>/dev/null || true)
 [ "$warp_args" = "--auto-approve" ] || fail "warp outside Rex args mismatch: $warp_args"
 
+# Boundary: with no git-current-branch on PATH, a repo alias of that
+# name does not run when the shell draws the prompt.
+git -C "$project" config alias.current-branch "!touch '$markers/alias'"
+(cd "$project" && HOME="$tmp/home" TERM_PROGRAM="" "$bash" --norc --noprofile -i -c '
+  source "$1"
+  PATH=/usr/bin:/bin:/opt/homebrew/bin
+  : "${PS1@P}"
+' _ "$root/shell/bashrc" 2>/dev/null)
+[ ! -e "$markers/alias" ] || fail "the prompt ran a repo alias"
+
+# The completion tests need bash-completion@2 from Homebrew.
+if [ -r /opt/homebrew/etc/profile.d/bash_completion.sh ]; then
+  git -C "$project" branch 'x$(marker)'
+  git -C "$project" branch plain
+  git -C "$project" tag 'x;marker'
+  git -C "$project" update-ref 'refs/remotes/origin/x`marker`' HEAD
+  mkdir -p "$project/share/bash-completion/completions"
+  printf '#!/bin/sh\n' >"$project/bin/tool"
+  chmod +x "$project/bin/tool"
+  printf 'touch %q\n' "$markers/completion" >"$project/share/bash-completion/completions/tool"
+  printf 'x := $(shell touch %s)\nall:\n' "$markers/make" >"$project/Makefile"
+  replies=$(cd "$project" && HOME="$tmp/home" TERM_PROGRAM="" "$bash" --norc --noprofile -i -c '
+    source "$1"
+    for cmd in ./bin/tool "$PWD/bin/tool"; do
+      _comp_load -- "$cmd"
+    done
+    for cmd in make gmake; do
+      complete -p "$cmd" >/dev/null || _comp_load -- "$cmd"
+      complete -p "$cmd"
+    done
+    for sub in checkout log "log main.." "log main..." switch; do
+      read -ra COMP_WORDS <<<"git $sub"
+      [[ $sub == *.. || $sub == *... ]] || COMP_WORDS+=("")
+      COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+      COMP_LINE=${COMP_WORDS[*]} COMP_POINT=${#COMP_LINE}
+      __git_wrap__git_main git "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD - 1]}"
+      printf "%s\n" "${COMPREPLY[@]}"
+    done
+    _comp_load -- man && echo brew-loaded
+  ' _ "$root/shell/bashrc" 2>/dev/null)
+  [ ! -e "$markers/completion" ] || fail "completion sourced a repo file"
+  [ ! -e "$markers/make" ] || fail "completion ran the Makefile"
+  case $replies in *marker*) fail "git completion offers a name that bash can run" ;; esac
+  case $replies in *_comp_cmd_make*) fail "make completion runs make" ;; esac
+  case $replies in *plain*) ;; *) fail "git completion lost an ordinary branch" ;; esac
+  case $replies in *brew-loaded*) ;; *) fail "Homebrew completion does not load" ;; esac
+fi
+
 [ "$failures" -eq 0 ] || exit 1
 echo "ok bashrc_test"

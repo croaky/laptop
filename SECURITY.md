@@ -30,6 +30,9 @@ repo-chosen code:
   `GIT_INDEX_FILE` cannot select the index of another repo.
 - `shell/bashrc` strips relative entries from `PATH` so a repo cannot
   shadow system commands.
+- `shell/bashrc` sources completion files only from fixed directories.
+  It does not run `make` for completion, and git completion drops names
+  that bash can run.
 - `vim/init.lua` removes `vim-fugitive`'s `BufReadCmd index{,.lock}`
   handler, restricts `FugitiveIsGitDir` and `FugitiveGitDir` to
   canonical `.git` paths, and gates the `fugitive://*` handlers so an

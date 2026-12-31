@@ -36,10 +36,14 @@ No finding names these paths. On 2026-11-19 a direct test showed
 that none of them runs code that a repo chooses, so none needs a plan.
 Repeat a test when the named program changes.
 
-- The prompt runs `git current-branch`, which runs only
-  `git rev-parse`. A repo whose `.git/config` sets `core.fsmonitor`
-  to a marker script did not start the script when the prompt ran.
-  `git status` did start it, but only when the user runs it.
+- The prompt runs `git rev-parse`. A repo whose `.git/config` sets
+  `core.fsmonitor` to a marker script did not start the script when
+  the prompt ran. `git status` did start it, but only when the user
+  runs it.
+- Tab completion: `shell/bashrc` completes only file names for `make`,
+  and sources no completion file from a repo. No `rake` completion is
+  installed. The `cargo` completion runs `cargo --list` and
+  `cargo locate-project`, which run no repo program.
 - In a module whose `go` line names a newer Go, `go list -m` in
   `bin/goimportslocal` tries to download that Go release. Go gets it
   only from the official `golang.org/toolchain` module, which the
