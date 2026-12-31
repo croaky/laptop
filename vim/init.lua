@@ -43,6 +43,74 @@ function _G.fugitive_trusted(url)
 	return trusted_dir(vim.fn["fugitive#Parse"](url)[2] or "")
 end
 
+-- Filetypes
+-- Neovim ships ftplugin, indent, and syntax files for hundreds of
+-- languages, and some of them run code on a key press or on open. Load
+-- them only for these filetypes. Other files open as plain text. To
+-- use another language, add its filetype here.
+local filetypes = {}
+for _, group in ipairs({
+	-- Code
+	"bash go gomod gosum gowork hml javascript lua rust sh sql typescript",
+	-- Web and docs
+	"css html markdown scss text",
+	-- Config
+	"gitconfig gitignore json jsonc toml vim yaml",
+	-- Git
+	"diff fugitive fugitiveblame git gitcommit gitrebase",
+	-- Neovim and plugin windows
+	"checkhealth fzf help man netrw qf query replacer",
+}) do
+	for name in group:gmatch("%S+") do
+		filetypes[name] = true
+	end
+end
+
+-- allowed_names splits a filetype such as "a.b" and keeps the names in
+-- the list.
+local function allowed_names(filetype)
+	return vim.tbl_filter(function(name)
+		return filetypes[name]
+	end, vim.split(filetype, ".", { plain = true }))
+end
+
+-- Turn on Neovim's loaders, then replace their autocmds. The groups keep
+-- their names and run before the plugins' own FileType autocmds. A
+-- plugin that turns the loaders on again finds them on.
+vim.cmd("filetype plugin indent on")
+vim.cmd("syntax enable")
+for _, loader in ipairs({
+	{
+		group = "filetypeplugin",
+		undo = "undo_ftplugin",
+		did = "did_ftplugin",
+		files = "ftplugin/%s.{vim,lua} ftplugin/%s_*.{vim,lua} ftplugin/%s/*.{vim,lua}",
+	},
+	{ group = "filetypeindent", undo = "undo_indent", did = "did_indent", files = "indent/%s.{vim,lua}" },
+}) do
+	vim.api.nvim_create_autocmd("FileType", {
+		group = vim.api.nvim_create_augroup(loader.group, { clear = true }),
+		callback = function(args)
+			if vim.b[loader.undo] then
+				vim.cmd(vim.b[loader.undo])
+				vim.b[loader.undo] = nil
+			end
+			vim.b[loader.did] = nil
+			for _, name in ipairs(allowed_names(args.match)) do
+				vim.cmd("runtime! " .. loader.files:gsub("%%s", name))
+			end
+		end,
+	})
+end
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("syntaxset", { clear = true }),
+	callback = function(args)
+		if not vim.b.ts_highlight then
+			vim.bo.syntax = table.concat(allowed_names(args.match), ".")
+		end
+	end,
+})
+
 -- General
 vim.opt.cmdheight = 1
 vim.opt.completeopt = { "menu", "menuone", "noselect" }
@@ -369,9 +437,8 @@ local function search_selection()
 end
 map("n", "K", search_word)
 map("x", "K", search_selection)
--- A filetype plugin can map K in its buffer to a shell command, such as
--- ftplugin/racket.vim. This autocmd runs after the plugin.
-vim.g.no_racket_maps = 1
+-- A filetype plugin can map K in its buffer to another command. This
+-- autocmd runs after the plugin.
 vim.api.nvim_create_autocmd("FileType", {
 	callback = function(args)
 		map("n", "K", search_word, { buffer = args.buf })
@@ -606,7 +673,6 @@ require("conform").setup({
 			return pgfmt_root(dir) and { "pgfmt" } or {}
 		end,
 		typescript = { "dprint" },
-		typescriptreact = { "dprint" },
 	},
 	formatters = {
 		-- dprint runs from ~/.local/bin, where laptop.sh installs the
@@ -883,7 +949,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- tsgo is installed on PATH by laptop.sh (~/.local/bin/tsgo).
 vim.lsp.config("tsgo", {
 	cmd = { "tsgo", "--lsp", "--stdio" },
-	filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact" },
+	filetypes = { "javascript", "typescript" },
 	root_markers = { "tsconfig.json", "jsconfig.json", "package.json", ".git" },
 	on_attach = on_attach,
 })
@@ -900,7 +966,6 @@ local ts_parsers = {
 	"bash",
 	"css",
 	"diff",
-	"dockerfile",
 	"gitcommit",
 	"go",
 	"html",

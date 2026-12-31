@@ -449,6 +449,43 @@ for _, mode in ipairs({ "n", "x" }) do
 	end
 end
 
+-- Boundary: a filetype that is not in the list loads no ftplugin, indent,
+-- or syntax file. Behavior: a listed filetype loads them.
+local function loaded(name)
+	vim.fn.writefile({ "x" }, vim.env.UNTRUSTED .. "/" .. name)
+	open(vim.env.UNTRUSTED .. "/" .. name)
+	return { plugin = vim.b.did_ftplugin, indent = vim.b.did_indent, syntax = vim.b.current_syntax }
+end
+for _, name in ipairs({ "b.py", "b.rkt", "b.rb", "b.tsx", "Dockerfile" }) do
+	local state = loaded(name)
+	if next(state) then
+		fail(name .. " loaded filetype files: " .. vim.inspect(state))
+	end
+end
+for _, name in ipairs({ "b.rs", "b.go", "b.sh", "b.ts", "b.js", "b.lua", "b.sql", "b.md" }) do
+	if not loaded(name).plugin then
+		fail(name .. " did not load its ftplugin")
+	end
+end
+if loaded("c.rs").syntax ~= "rust" then
+	fail("a Rust file has no syntax colors")
+end
+local sourced = vim.fn.execute("scriptnames")
+for _, name in ipairs({ "python", "racket", "ruby", "dockerfile", "typescriptreact" }) do
+	if sourced:find("/" .. name .. ".vim", 1, true) then
+		fail("Neovim sourced " .. name .. ".vim")
+	end
+end
+
+-- Behavior: CTRL-] follows a link in :help.
+vim.cmd("help quickfix")
+vim.fn.search("|:cc|")
+vim.cmd("normal! l\29")
+if not vim.api.nvim_get_current_line():find("*:cc*", 1, true) then
+	fail("CTRL-] did not follow a help link: " .. vim.api.nvim_get_current_line())
+end
+vim.cmd.helpclose()
+
 -- Boundary: no Python provider starts.
 if vim.g.loaded_python3_provider ~= 0 or vim.fn.has("python3") ~= 0 then
 	fail("the python3 provider is on")

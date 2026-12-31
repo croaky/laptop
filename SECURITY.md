@@ -41,6 +41,8 @@ repo-chosen code:
 - `vim/init.lua` starts `lua_ls` only for a trusted repo. It reads no
   tags file, clears netrw's URL handlers, and turns off the remote
   plugin providers.
+- `vim/init.lua` lists the filetypes that load `ftplugin`, `indent`, and
+  `syntax` files. Another file opens as plain text.
 - `bin/nvim-bash` is Neovim's `shell`. It refuses Neovim's wildcard
   expansion, so a file or directory name runs no code.
 
