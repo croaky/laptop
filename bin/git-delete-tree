@@ -43,7 +43,8 @@ fi
   git -C "$main" branch -q -D "$branch"
 
   git -C "$main" fetch -q origin
-  git -C "$main" merge -q --ff-only origin/main
+  # The full name: a tag named origin/main wins over the short name.
+  git -C "$main" merge -q --ff-only refs/remotes/origin/main
   git -C "$main" remote prune origin
   # Seven, which is what sockeye abbreviates to on the merge line above
   # this one. Git's own --short is adaptive, so the two lines disagreed

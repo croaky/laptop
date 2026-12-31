@@ -9,4 +9,5 @@ if git branch | grep -Fq "main"; then
 fi
 
 git fetch origin
-git rebase origin/$main "$@"
+# The full name: a tag named origin/main wins over the short name.
+git rebase "refs/remotes/origin/$main" "$@"

@@ -114,6 +114,30 @@ case "$delete_err" in
 esac
 [ -e "$teardown_marker" ] || fail "git-delete-tree did not run tree.teardown in a trusted repo"
 
+# Boundary: an untrusted repo whose core.worktree names a trusted root
+# does not run its tree.setup.
+evil="$tmp/evil"
+git clone -q "$origin" "$evil"
+git -C "$evil" config core.worktree "$repo"
+git -C "$evil" config tree.setup "touch '$tmp/markers/evil'"
+if (cd "$evil" && "$root/bin/git-create-tree" evil-wt >/dev/null 2>&1); then
+  fail "git-create-tree accepted a core.worktree outside its clone"
+fi
+[ ! -e "$tmp/markers/evil" ] || fail "git-create-tree ran tree.setup of an untrusted repo"
+
+# Boundary: a tag named origin/main does not move what delete-tree
+# merges or what git-up rebases onto.
+good=$(git -C "$repo" rev-parse refs/remotes/origin/main)
+evil_commit=$(git -C "$repo" commit-tree -p "$good" -m evil "$good^{tree}")
+wt=$(cd "$repo" && "$root/bin/git-create-tree" tag-wt 2>/dev/null) ||
+  fail "git-create-tree failed before the tag test"
+git -C "$repo" tag origin/main "$evil_commit"
+(cd "$wt" && "$root/bin/git-up" >/dev/null 2>&1) || fail "git-up failed"
+[ "$(git -C "$wt" rev-parse HEAD)" = "$good" ] || fail "git-up rebased onto the tag"
+(cd "$wt" && "$root/bin/git-delete-tree" >/dev/null 2>&1) ||
+  fail "git-delete-tree failed with a tag"
+[ "$(git -C "$repo" rev-parse HEAD)" = "$good" ] || fail "git-delete-tree merged the tag"
+
 # Boundary: _tree_server reads sockeye.*.url from the user's global
 # config (and its includes) only, never from repository config.
 spoof="$tmp/spoof"
