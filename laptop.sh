@@ -161,10 +161,22 @@ export PATH="$BREW/bin:$PATH"
 PG_VERSION="${PG_VERSION:-18}"
 
 brew analytics off
+
+# Remove the taps that an older run added, before brew update-reset.
+# It moves each tap to its remote HEAD, and a formula is code. ubi is a
+# pinned download below.
+if brew tap | grep -qx "ubicloud/cli"; then
+  if brew list --formula ubi >/dev/null 2>&1; then
+    brew uninstall ubi
+  fi
+  brew untap ubicloud/cli
+fi
+if brew tap | grep -qx "crunchydata/brew"; then
+  brew untap crunchydata/brew
+fi
+
 brew update-reset
 brew bundle --file=- <<EOF
-tap "ubicloud/cli", trusted: true
-
 cask "1password"
 # The 1Password app unlocks op with Touch ID only when op is in
 # /opt/homebrew/bin or /usr/local/bin, so op is a cask, not a
@@ -196,7 +208,6 @@ brew "shfmt"
 brew "superhtml"
 brew "tree"
 brew "tree-sitter-cli" # parser compiler for nvim-treesitter
-brew "ubicloud/cli/ubi"
 EOF
 
 brew upgrade
@@ -286,6 +297,23 @@ if [ "$("$HOME/.local/bin/stylua" --version 2>/dev/null)" != "stylua $STYLUA_VER
   install "$STYLUA_TMP/stylua" "$HOME/.local/bin/stylua"
   rm -rf "$STYLUA_TMP"
 fi
+
+# ubi
+# The Ubicloud CLI. Standalone binary from the GitHub release.
+UBI_VERSION="1.0.0"
+UBI_SHA256="2b9d20707fbe95ad44a275011256630d5669f20d95c907e95bab813e560bc696"
+UBI_DIR="$HOME/.local/share/ubi/$UBI_VERSION"
+if [ ! -x "$UBI_DIR/ubi" ]; then
+  UBI_TMP="$(mktemp -d)"
+  curl -fsSL "https://github.com/ubicloud/cli/releases/download/${UBI_VERSION}/ubi-darwin-arm64-${UBI_VERSION}.tar.gz" -o "$UBI_TMP/ubi.tar.gz"
+  echo "$UBI_SHA256  $UBI_TMP/ubi.tar.gz" | shasum -a 256 -c -
+  tar -xzf "$UBI_TMP/ubi.tar.gz" -C "$UBI_TMP"
+  mkdir -p "$UBI_DIR"
+  install "$UBI_TMP/ubi" "$UBI_DIR/ubi"
+  rm -rf "$UBI_TMP"
+fi
+mkdir -p "$HOME/.local/bin"
+ln -sf "$UBI_DIR/ubi" "$HOME/.local/bin/ubi"
 
 # Neovim
 # vim/lazy-lock.json pins every plugin, lazy.nvim included.
