@@ -171,9 +171,16 @@ if brew tap | grep -qx "ubicloud/cli"; then
   fi
   brew untap ubicloud/cli
 fi
+# cb is the CLI of Crunchy Bridge, which I no longer use.
 if brew tap | grep -qx "crunchydata/brew"; then
+  if brew list --formula cb >/dev/null 2>&1; then
+    brew uninstall cb
+  fi
   brew untap crunchydata/brew
 fi
+# untap keeps the trust entries, so a later tap would be trusted.
+brew untrust --tap ubicloud/cli crunchydata/brew
+brew untrust --formula ubicloud/cli/ubi crunchydata/brew/cb
 
 brew update-reset
 brew bundle --file=- <<EOF
