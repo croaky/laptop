@@ -125,13 +125,21 @@ can hold programs. The shell and Neovim do not run them by themselves:
   `./bin`. Run a project script by its path, such as `./bin/gotest`.
 - Format-on-save runs dprint from `~/.local/bin` and goimports from
   `~/go/bin`, the versions that `laptop.sh` pins.
+- Neovim does not start `lua-language-server` and loads no
+  `fugitive://` URL.
+- In every repo, trusted or not, Neovim reads no `tags` file, and Tab
+  after `make` completes only file names.
+- Neovim loads filetype files only for the languages that
+  `vim/init.lua` lists. Another file opens as plain text.
 
 A trusted repo also gets the code that it chooses:
 the `goimports` and `pgfmt` versions that a tracked `go.mod` or
 `tools.mod` pins as go tools, its tracked `dprint.json`, and its
 `tree.setup` and `tree.teardown` commands in `git create-tree` and
-`git delete-tree`. Untracked or ignored config files under a trusted
-repo do not run repo-selected tools.
+`git delete-tree`. `lua-language-server` starts there too, unless the
+repo's top directory has an untracked `.luarc.json`.
+Untracked or ignored config files under a trusted repo do not run
+repo-selected tools.
 `git trust` ignores `GIT_DIR`, `GIT_INDEX_FILE`, and the other Git
 repository variables, so it reads the repo that holds the file.
 The formatters turn off `go.work`, also in a trusted repo,
