@@ -399,6 +399,34 @@ for _, url in ipairs({ "fugitive://.git//", "fugitive://" .. vim.env.UNTRUSTED .
 	end
 end
 
+-- Boundary: a ~ path runs no git in a literal ~ directory. Neovim
+-- expands ~ to the trusted repo, but git does not.
+local home = vim.env.HOME
+vim.env.HOME = vim.fs.dirname(vim.env.TRUSTED)
+local tilde = "~/" .. vim.fs.basename(vim.env.TRUSTED) .. "/.git"
+local literal = vim.env.UNTRUSTED .. "/" .. tilde
+vim.fn.mkdir(vim.fs.dirname(literal), "p")
+vim.fn.system({ "git", "init", "-q", vim.fs.dirname(literal) })
+vim.fn.system({ "git", "--git-dir", literal, "config", "core.fsmonitor", "touch " .. markers .. "/tilde" })
+local cwd = vim.fn.getcwd()
+vim.cmd.cd(vim.fn.fnameescape(vim.env.UNTRUSTED))
+if vim.fn.FugitiveGitDir(tilde) ~= "" then
+	fail("FugitiveGitDir accepts " .. tilde)
+end
+local url = "fugitive://" .. tilde .. "//"
+if _G.fugitive_trusted(url) then
+	fail(url .. " is trusted")
+end
+buf = open(url)
+pcall(vim.cmd, "silent write")
+pcall(vim.cmd, "silent read " .. vim.fn.fnameescape(url))
+pcall(vim.cmd, "silent source " .. vim.fn.fnameescape(url))
+if marker("tilde") then
+	fail(url .. " ran core.fsmonitor")
+end
+vim.cmd.cd(vim.fn.fnameescape(cwd))
+vim.env.HOME = home
+
 -- Boundary: a directory name runs no command when Neovim opens a file in
 -- it or searches from it.
 local evil = vim.env.UNTRUSTED .. "/a`touch dirname-ran`$(touch dirname-ran)"

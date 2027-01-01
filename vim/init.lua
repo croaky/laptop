@@ -32,9 +32,11 @@ end
 local laptop = vim.fn.fnamemodify(vim.fn.resolve(debug.getinfo(1, "S").source:sub(2)), ":p:h:h")
 
 -- trusted_dir reports whether dir is in a trusted repo. It resolves
--- symlinks and ".." first, so git-trust judges the physical path.
+-- symlinks and ".." first, so git-trust judges the physical path. It
+-- refuses a path that is not absolute: Neovim expands ~ but git does
+-- not, so git would open another directory.
 local function trusted_dir(dir)
-	local real = dir ~= "" and vim.uv.fs_realpath(vim.fn.fnamemodify(dir, ":p"))
+	local real = dir:sub(1, 1) == "/" and vim.uv.fs_realpath(dir)
 	return real and vim.system({ laptop .. "/bin/git-trust", "--check", real }):wait().code == 0 or false
 end
 
@@ -214,7 +216,8 @@ require("lazy").setup({
 					if !a:0 || type(a:1) !=# type('')
 						return !empty(call('FugitiveGitDir', a:000))
 					endif
-					if empty(a:1)
+					" git does not expand ~, so judge only an absolute path.
+					if a:1 !~# '^/'
 						return 0
 					endif
 					let path = substitute(simplify(resolve(fnamemodify(a:1, ':p'))), '[\/]\+$', '', '')
