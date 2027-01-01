@@ -262,21 +262,21 @@ go install github.com/matkrin/bashd/cmd/bashd@v0.3.1
 
 # TypeScript
 # Standalone tsc binary from the GitHub release; no tsserver. TypeScript 7
-# names its native compiler tsc. The tsgo link stays for repos whose checks
-# still call the preview name.
+# names its native compiler tsc. The rm line removes the install under its
+# preview name, tsgo.
 TSC_VERSION="7.0.2"
 TSC_SHA256="902e2fe1cf0799198ef902c6b8c310a450fef629a6baba41d45641ef75c04ebd"
-TSC_DIR="$HOME/.local/share/tsgo"
-if [ "$("$HOME/.local/bin/tsc" --version 2>/dev/null)" != "Version $TSC_VERSION" ]; then
+TSC_DIR="$HOME/.local/share/tsc"
+if [ "$("$TSC_DIR/lib/tsc" --version 2>/dev/null)" != "Version $TSC_VERSION" ]; then
   mkdir -p "$TSC_DIR" "$HOME/.local/bin"
   TSC_TMP="$(mktemp -d)"
   curl -fsSL "https://github.com/microsoft/typescript-go/releases/download/typescript/v${TSC_VERSION}/typescript-darwin-arm64.tgz" -o "$TSC_TMP/tsc.tgz"
   echo "$TSC_SHA256  $TSC_TMP/tsc.tgz" | shasum -a 256 -c -
   tar -xzf "$TSC_TMP/tsc.tgz" -C "$TSC_DIR" --strip-components=1
   rm -rf "$TSC_TMP"
-  ln -sf "$TSC_DIR/lib/tsc" "$HOME/.local/bin/tsc"
-  ln -sf "$TSC_DIR/lib/tsc" "$HOME/.local/bin/tsgo"
 fi
+ln -sf "$TSC_DIR/lib/tsc" "$HOME/.local/bin/tsc"
+rm -rf "$HOME/.local/share/tsgo" "$HOME/.local/bin/tsgo"
 
 # dprint
 # Standalone binary from the GitHub release; no prettier.
