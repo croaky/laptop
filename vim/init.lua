@@ -739,7 +739,8 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
 -- - bashd: runs shellcheck, and .shellcheckrc runs no code.
 -- - gopls: see "Checked paths" in todo/README.md.
 -- - superhtml: reads no config and loads no plugin.
--- - tsgo: loads no TypeScript plugin.
+-- - tsc: loads no TypeScript plugin. Its cmd and root_dir below replace
+--   the nvim-lspconfig ones, which run node_modules/.bin/tsc.
 
 -- Bash
 -- bashd is installed on PATH by laptop.sh (~/go/bin/bashd). It calls
@@ -949,14 +950,20 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- TypeScript
--- tsgo is installed on PATH by laptop.sh (~/.local/bin/tsgo).
-vim.lsp.config("tsgo", {
-	cmd = { "tsgo", "--lsp", "--stdio" },
+-- tsc is installed on PATH by laptop.sh (~/.local/bin/tsc).
+--
+-- root_dir is a function because root_markers does not replace the
+-- root_dir function of nvim-lspconfig. That function runs
+-- `node_modules/.bin/tsc --version` from the repo, trusted or not.
+vim.lsp.config("tsc", {
+	cmd = { "tsc", "--lsp", "--stdio" },
 	filetypes = { "javascript", "typescript" },
-	root_markers = { "tsconfig.json", "jsconfig.json", "package.json", ".git" },
+	root_dir = function(bufnr, on_dir)
+		on_dir(vim.fs.root(bufnr, { "tsconfig.json", "jsconfig.json", "package.json", ".git" }))
+	end,
 	on_attach = on_attach,
 })
-vim.lsp.enable("tsgo")
+vim.lsp.enable("tsc")
 vim.g.markdown_fenced_languages = { "ts=typescript" }
 
 -- Status line

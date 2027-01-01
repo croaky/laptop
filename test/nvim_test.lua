@@ -539,12 +539,26 @@ if lua_root(vim.env.TRUSTED .. "/a.lua") then
 	fail("lua_ls starts with an untracked .luarc.json")
 end
 
+-- Boundary: tsc gets its root without running a repo's
+-- node_modules/.bin/tsc.
+local ts_root
+vim.fn.writefile({ "export {}" }, vim.env.UNTRUSTED .. "/a.ts")
+vim.lsp.config.tsc.root_dir(open(vim.env.UNTRUSTED .. "/a.ts"), function(dir)
+	ts_root = dir
+end)
+if ts_root ~= vim.env.UNTRUSTED then
+	fail("tsc got the wrong root: " .. vim.inspect(ts_root))
+end
+if marker("tsc") then
+	fail("opening a TypeScript file ran node_modules/.bin/tsc")
+end
+
 -- Boundary: each enabled server has a recorded reason in vim/init.lua.
 local servers = {}
 for _, l in ipairs(vim.fn.readfile(root .. "/vim/init.lua")) do
 	servers[#servers + 1] = l:match('^vim%.lsp%.enable%("([%w_]+)"%)')
 end
-if not vim.deep_equal(servers, { "bashd", "gopls", "superhtml", "lua_ls", "tsgo" }) then
+if not vim.deep_equal(servers, { "bashd", "gopls", "superhtml", "lua_ls", "tsc" }) then
 	fail("review the trust of a new language server: " .. vim.inspect(servers))
 end
 

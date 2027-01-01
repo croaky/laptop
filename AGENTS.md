@@ -81,7 +81,7 @@ compiler or runtime merely because it was built in Rust, Zig, or C. Do
 not add those toolchains without approval.
 
 Browser JavaScript and TypeScript are distinct from a host JS runtime.
-Use native tools such as `esbuild`, `tsgo`, and `dprint`, not npm or a
+Use native tools such as `esbuild`, `tsc`, and `dprint`, not npm or a
 host JS runtime. See <https://dancroak.com/web/no-js-runtime>. Source
 text used only as parser input is not an executable dependency.
 

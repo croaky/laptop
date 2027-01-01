@@ -46,7 +46,8 @@ fixture() {
   git -C "$dir" init -q
   printf '#!/bin/sh\ntouch "%s/git"\n' "$MARKERS" >"$dir/bin/git"
   printf '#!/bin/sh\ntouch "%s/dprint"\ncat\n' "$MARKERS" >"$dir/node_modules/.bin/dprint"
-  chmod +x "$dir/bin/git" "$dir/node_modules/.bin/dprint"
+  printf '#!/bin/sh\ntouch "%s/tsc"\necho "Version 7.0.2"\n' "$MARKERS" >"$dir/node_modules/.bin/tsc"
+  chmod +x "$dir/bin/git" "$dir/node_modules/.bin/dprint" "$dir/node_modules/.bin/tsc"
   printf 'module example.com/fixture\n\ngo 1.24\n\ntool github.com/croaky/pgfmt/cmd/pgfmt\n' >"$dir/go.mod"
   local json md
   json=$(grep -o '"https://plugins.dprint.dev/json-[^"]*"' "$real/.config/dprint/dprint.jsonc")
