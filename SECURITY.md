@@ -31,8 +31,9 @@ repo-chosen code:
 - `shell/bashrc` strips relative entries from `PATH` so a repo cannot
   shadow system commands.
 - `shell/bashrc` sources completion files only from fixed directories.
-  It does not run `make` for completion, and git completion drops names
-  that bash can run.
+  It does not run `make` for completion. Git completion keeps only
+  names that bash reads as text, and drops names from the repo that git
+  reads as options.
 - `vim/init.lua` removes `vim-fugitive`'s `BufReadCmd index{,.lock}`
   handler, restricts `FugitiveIsGitDir` and `FugitiveGitDir` to
   canonical `.git` paths, and gates the `fugitive://*` handlers so an

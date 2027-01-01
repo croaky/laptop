@@ -244,6 +244,36 @@ if [ -r /opt/homebrew/etc/profile.d/bash_completion.sh ]; then
   case $replies in *_comp_cmd_make*) fail "make completion runs make" ;; esac
   case $replies in *plain*) ;; *) fail "git completion lost an ordinary branch" ;; esac
   case $replies in *brew-loaded*) ;; *) fail "Homebrew completion does not load" ;; esac
+
+  # Tag file symbols and directory names come from the repo.
+  printf '%s\tf\t1\n' '-Omarker' '{-Omarker,x}' 'x!marker' 'x*marker' plain_symbol |
+    LC_ALL=C sort >"$project/tags"
+  mkdir -p "$project/good" "$project/-Omarker" "$project/x"$'\n'"marker"
+  touch "$project/good/f" "$project/-Omarker/f" "$project/x"$'\n'"marker/f"
+  git -C "$project" add -- good ./-Omarker "x"$'\n'"marker"
+  GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com \
+    GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com \
+    git -C "$project" commit -q -m dirs
+  replies=$(cd "$project" && HOME="$tmp/home" TERM_PROGRAM="" "$bash" --norc --noprofile -i -c '
+    source "$1"
+    complete_git() {
+      COMP_WORDS=(git "$@")
+      COMP_CWORD=$((${#COMP_WORDS[@]} - 1))
+      COMP_LINE=${COMP_WORDS[*]} COMP_POINT=${#COMP_LINE}
+      COMPREPLY=()
+      __git_wrap__git_main git "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD - 1]}"
+      printf "<%s>\n" "${COMPREPLY[@]}"
+    }
+    complete_git grep ""
+    complete_git grep -
+    complete_git sparse-checkout set --cone ""
+    echo OPTIONS
+    complete_git log --onel
+  ' _ "$root/shell/bashrc" 2>/dev/null)
+  case ${replies%OPTIONS*} in *marker*) fail "git completion offers a hostile name: $replies" ;; esac
+  case $replies in *'<plain_symbol '*) ;; *) fail "git completion lost a symbol: $replies" ;; esac
+  case $replies in *'<good/>'*) ;; *) fail "git completion lost a directory: $replies" ;; esac
+  case $replies in *--oneline*) ;; *) fail "git completion lost an option: $replies" ;; esac
 fi
 
 [ "$failures" -eq 0 ] || exit 1
