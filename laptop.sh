@@ -262,8 +262,7 @@ go install github.com/matkrin/bashd/cmd/bashd@v0.3.1
 
 # TypeScript
 # Standalone tsc binary from the GitHub release; no tsserver. TypeScript 7
-# names its native compiler tsc. The rm line removes the install under its
-# preview name, tsgo.
+# names its native compiler tsc.
 TSC_VERSION="7.0.2"
 TSC_SHA256="902e2fe1cf0799198ef902c6b8c310a450fef629a6baba41d45641ef75c04ebd"
 TSC_DIR="$HOME/.local/share/tsc"
@@ -276,7 +275,6 @@ if [ "$("$TSC_DIR/lib/tsc" --version 2>/dev/null)" != "Version $TSC_VERSION" ]; 
   rm -rf "$TSC_TMP"
 fi
 ln -sf "$TSC_DIR/lib/tsc" "$HOME/.local/bin/tsc"
-rm -rf "$HOME/.local/share/tsgo" "$HOME/.local/bin/tsgo"
 
 # dprint
 # Standalone binary from the GitHub release; no prettier.
